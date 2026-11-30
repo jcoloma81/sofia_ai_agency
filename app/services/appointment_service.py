@@ -151,13 +151,24 @@ class AppointmentService:
         # Send confirmation acknowledgment to patient
         if apt.tenant:
             date_str = format_appointment_datetime(apt.appointment_date)
-            msg = (
-                f"✅ *¡Turno confirmado con éxito!*\n\n"
-                f"👤 Paciente: *{apt.patient_name}*\n"
-                f"👨‍⚕️ Profesional: *{apt.doctor_or_service}*\n"
-                f"📅 Fecha: *{date_str}*\n\n"
-                f"¡Te esperamos puntual! Ante cualquier duda o imprevisto, avisanos por este medio."
-            )
+            is_demo = (apt.tenant.slug == "consultorio_avenida" or "demo" in (apt.notes or "").lower())
+            if is_demo:
+                msg = (
+                    f"✅ *¡Turno confirmado con éxito!*\n\n"
+                    f"👤 Paciente: *{apt.patient_name}*\n"
+                    f"👨‍⚕️ Profesional: *{apt.doctor_or_service}*\n"
+                    f"📅 Fecha: *{date_str}*\n\n"
+                    f"¡Te esperamos puntual! Recordá concurrir con carnet de PAMI y DNI.\n\n"
+                    f"✨ _(Demostración en Vivo: El turno ya quedó bloqueado en agenda y la secretaría fue notificada al instante sin cruzar una sola llamada telefónica)._"
+                )
+            else:
+                msg = (
+                    f"✅ *¡Turno confirmado con éxito!*\n\n"
+                    f"👤 Paciente: *{apt.patient_name}*\n"
+                    f"👨‍⚕️ Profesional: *{apt.doctor_or_service}*\n"
+                    f"📅 Fecha: *{date_str}*\n\n"
+                    f"¡Te esperamos puntual! Ante cualquier duda o imprevisto, avisanos por este medio."
+                )
             await tenant_service.send_branded_notification(apt.tenant, apt.patient_phone, msg)
 
             # Notificación inmediata a Secretaría (Celular del Dueño / Administración)
@@ -329,10 +340,18 @@ class AppointmentService:
         date_str = format_appointment_datetime(apt.appointment_date)
 
         # 1. Acknowledge cancellation to original patient
-        cancel_msg = (
-            f"Comprendido {apt.patient_name}. Tu turno del *{date_str}* con *{apt.doctor_or_service}* ha sido cancelado.\n"
-            f"Cuando desees reprogramar, escribinos por acá y te buscamos una nueva fecha. ¡Muchas gracias por avisar!"
-        )
+        is_demo_apt = (tenant and tenant.slug == "consultorio_avenida") or "demo" in (apt.notes or "").lower()
+        if is_demo_apt:
+            cancel_msg = (
+                f"Comprendido *{apt.patient_name}*. Tu consulta del *{date_str}* con la *{apt.doctor_or_service}* ha sido liberada para reprogramación.\n\n"
+                f"📅 Para coordinar tu nueva fecha, tenemos opciones disponibles por ejemplo el *Jueves a las 11:00 hs* o el *Viernes a las 17:30 hs*. ¿Cuál te quedaría más cómodo?\n\n"
+                f"✨ _(Demostración en Vivo: En este mismo instante, Sofía ya le avisó a la secretaría del consultorio y activó la lista de espera automática por WhatsApp para cubrir el hueco liberado y que el médico nunca pierda una hora de consulta)._"
+            )
+        else:
+            cancel_msg = (
+                f"Comprendido {apt.patient_name}. Tu turno del *{date_str}* con *{apt.doctor_or_service}* ha sido cancelado.\n"
+                f"Cuando desees reprogramar, escribinos por acá y te buscamos una nueva fecha. ¡Muchas gracias por avisar!"
+            )
         await tenant_service.send_branded_notification(tenant, apt.patient_phone, cancel_msg)
 
         # 2. Alert Clinic Owner / Doctor on WhatsApp

@@ -91,3 +91,38 @@ async def test_consultorio_avenida_patient_confirmation():
     assert handled is True
     db.refresh(apt)
     assert apt.status == "confirmado"
+
+@pytest.mark.asyncio
+async def test_consultorio_avenida_patient_cancellation_and_reschedule():
+    db = next(get_db())
+    tenant = db.query(Tenant).filter(Tenant.slug == "consultorio_avenida").first()
+    assert tenant is not None
+
+    phone = "5493439998877"
+    apt = db.query(Appointment).filter(
+        Appointment.tenant_id == tenant.id,
+        Appointment.patient_phone == phone
+    ).first()
+    assert apt is not None
+
+    # Simulate patient clicking "NO, REPROGRAMAR" or "No podré asistir"
+    handled, reply = await tenant_dispatcher.process_tenant_message(
+        db=db,
+        tenant=tenant,
+        phone=phone,
+        message="No podré asistir",
+        interactive_button_id=f"cancel_apt_{apt.id}"
+    )
+
+    assert handled is True
+    db.refresh(apt)
+    assert apt.status == "cancelado"
+
+    # Waitlist candidate should have been offered the gap
+    from app.models.tenant import WaitlistEntry
+    wl = db.query(WaitlistEntry).filter(
+        WaitlistEntry.tenant_id == tenant.id,
+        WaitlistEntry.offered_appointment_id == apt.id
+    ).first()
+    assert wl is not None
+    assert wl.status == "notificado_oferta"
