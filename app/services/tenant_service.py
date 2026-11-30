@@ -194,6 +194,19 @@ PROTOCOLO CLÍNICO DE AGENDAMIENTO AUTÓNOMO:
   [CANCEL_APPOINTMENT_INTENT]
 """
 
+        recetas_protocol = ""
+        if "recetas_digitales" in tenant.modules_enabled or tenant.business_type in ["salud", "medicina"]:
+            recetas_protocol = """
+PROTOCOLO CLÍNICO DE GESTIÓN DE RECETAS Y FARMACIA (PAMI Y OBRAS SOCIALES):
+- Si el paciente/afiliado solicita renovar una receta, pide medicamentos, avisa que se le venció la receta o que en la farmacia no se la aceptan/impactó:
+  1. Si ya proporcionó o conocés: su Nombre, su DNI o N° de Afiliado, su Obra Social (PAMI u otra) y el Medicamento exacto (nombre y dosis):
+     Confirmale con calidez y tranquilidad que su pedido queda registrado para que el profesional lo revise y cargue en el sistema oficial (ej: PAMI), y que apenas esté impactado se le avisará por este mismo WhatsApp para que vaya a la farmacia.
+     Y al FINAL de tu respuesta, en una línea separada, agregá EXACTAMENTE:
+     [PEDIR_RECETA: {"paciente": "Nombre del Paciente", "dni_o_afiliado": "DNI o N° Afiliado", "obra_social": "PAMI u otra", "medicamentos": "Nombre y dosis del remedio", "motivo": "Renovación / Vencida / Rebotada en farmacia"}]
+  2. Si le falta algún dato (por ejemplo, solo dijo "necesito Losartán" o no dijo el DNI o su nombre o la obra social):
+     Pedile con mucha amabilidad los datos faltantes: Nombre completo, DNI o N° de Afiliado y Obra Social, para poder asentar el pedido formalmente con la doctora.
+"""
+
         now_ref = utc_now().strftime("%A %d de %B de %Y, %H:%M hs (UTC)")
 
         prompt = f"""
@@ -220,7 +233,7 @@ REGLAS DE OPERACIÓN:
    - Respondé amablemente que vas a consultar ese detalle exacto con la administración para confirmarle y que en breve le avisás por acá mismo.
    - Y al FINAL de tu respuesta, en una línea separada, agregá EXACTAMENTE la etiqueta:
      [CONSULTAR_ADMINISTRACION: {{"pregunta": "texto exacto de la duda del paciente", "paciente": "Nombre del paciente o null"}}]
-3. Si el usuario desea agendar, cancelar o confirmar un turno, guialo con empatía.{turnos_protocol}
+3. Si el usuario desea agendar, cancelar o confirmar un turno, guialo con empatía.{turnos_protocol}{recetas_protocol}
 4. Si el usuario envía una foto o comprobante de transferencia, confirmale la recepción amablemente.
 5. Mantené las respuestas concisas (ideales para leer rápido en WhatsApp).
 6. Si el usuario pregunta sobre cómo funciona el sistema, cómo se conecta con la secretaria o costos de contratación de Sofía:
@@ -389,13 +402,21 @@ REGLAS DE OPERACIÓN:
             "especialidad": specialty,
             "obras_sociales": [
                 "PAMI (Atención integral a jubilados y pensionados)",
+                "Iosper",
+                "OSECAC",
                 "Particular con reintegro",
                 "Obras Sociales principales y prepagas"
             ],
-            "atencion_pami": "Sí, la Dra. Gabriela Pesutto atiende pacientes de PAMI. Se atiende con carnet de afiliado y DNI vigente.",
+            "atencion_pami": "Sí, la Dra. Gabriela Pesutto atiende pacientes de PAMI. Se atiende con carnet de afiliado (digital o credencial plástica) y DNI vigente.",
+            "recetas_y_farmacia": (
+                "Para solicitar renovación de recetas crónicas o resolver recetas rebotadas en farmacia, "
+                "el afiliado puede pedirlo directamente por este WhatsApp indicando su Nombre, DNI/Afiliado, Obra Social y Medicamento. "
+                "Las recetas electrónicas de PAMI tienen vigencia de 30 días y pueden demorar hasta 24 hs hábiles en impactar en el sistema farmacéutico. "
+                "La Dra. Gabriela Pesutto las carga en el sistema oficial y le avisamos al paciente por este mismo WhatsApp apenas estén listas para retirar en la farmacia."
+            ),
             "horarios": "Lunes a Viernes de 8:30 a 12:30 hs y de 16:30 a 20:00 hs",
             "direccion": clinic_name,
-            "modalidad_gestion": "Atención médica integral. Agenda adaptada a la rutina del consultorio (papel o digital) con recordatorios automáticos de 24 hs"
+            "modalidad_gestion": "Atención médica integral con gestión autónoma de turnos, recetas digitales y trámites de farmacia para evitar esperas y traslados innecesarios."
         }
         if not tenant:
             tenant = Tenant(
@@ -406,7 +427,7 @@ REGLAS DE OPERACIÓN:
                 owner_phone=boss_phone,
                 branding_header=f"🏥 *{clinic_name.upper()}*\n_Dra. Gabriela Pesutto · Médica Clínica (PAMI)_\n",
                 deep_link_keyword="Consultorio_Avenida",
-                modules_enabled=json.dumps(["turnos_rellena_huecos", "recordatorios", "faq"]),
+                modules_enabled=json.dumps(["turnos_rellena_huecos", "recordatorios", "recetas_digitales", "faq"]),
                 knowledge_base=json.dumps(kb_data, ensure_ascii=False),
                 active=True
             )
@@ -419,6 +440,7 @@ REGLAS DE OPERACIÓN:
             tenant.owner_phone = boss_phone
             tenant.branding_header = f"🏥 *{clinic_name.upper()}*\n_Dra. Gabriela Pesutto · Médica Clínica (PAMI)_\n"
             tenant.deep_link_keyword = "Consultorio_Avenida"
+            tenant.modules_enabled = json.dumps(["turnos_rellena_huecos", "recordatorios", "recetas_digitales", "faq"])
             tenant.knowledge_base = json.dumps(kb_data, ensure_ascii=False)
             tenant.active = True
             db.commit()

@@ -1,5 +1,6 @@
 import re
 import json
+import asyncio
 import logging
 from typing import Optional, Dict, Any, Tuple
 from datetime import datetime, timezone, timedelta
@@ -70,7 +71,14 @@ class TenantDispatcher:
         # 0. HANDLE SECRETARY COMMANDS (ESCUDO PARA LA SECRETARIA / CONTROL MANUAL)
         # -------------------------------------------------------------
         owner_digits = "".join(filter(str.isdigit, tenant.owner_phone or ""))
-        if clean_phone == owner_digits and not is_patient_btn:
+        cand_owner = {owner_digits}
+        if owner_digits.startswith("549"):
+            cand_owner.add("54" + owner_digits[3:])
+        elif owner_digits.startswith("54") and not owner_digits.startswith("549"):
+            cand_owner.add("549" + owner_digits[2:])
+
+        is_owner_phone = bool(owner_digits and clean_phone in cand_owner)
+        if is_owner_phone and not is_patient_btn:
             # A. Kill Switch: Pausar Sofía (Modo Manual)
             if msg_lower in ["pausar sofia", "pausar", "desactivar sofia", "pausar turnero", "modo manual", "frenar sofia"]:
                 tenant.is_paused = True
@@ -158,7 +166,128 @@ class TenantDispatcher:
                 count = await appointment_service.execute_cutoff_auto_cancellations(db, tenant.id)
                 return True, f"Comando de secretaría: {count} turnos liberados."
 
-            # H. RAG Orgánico (Human-in-the-Loop): Check for pending patient inquiry
+            # H. Consulta de pedidos de recetas (Secretaría / PAMI y Obras Sociales)
+            elif msg_lower in [
+                "recetas", "ver recetas", "pedidos de recetas", "pedidos de receta",
+                "recetas de hoy", "recetas pendientes", "lista de recetas", "recetas pami", "receta"
+            ]:
+                from app.models.tenant import PrescriptionRequest
+                pending_prescriptions = db.query(PrescriptionRequest).filter(
+                    PrescriptionRequest.tenant_id == tenant.id,
+                    PrescriptionRequest.status == "pendiente"
+                ).order_by(PrescriptionRequest.id.asc()).all()
+
+                if not pending_prescriptions:
+                    reply = (
+                        f"📋 *PEDIDOS DE RECETAS PENDIENTES* 💊\n\n"
+                        f"¡No tenés pedidos de recetas pendientes en este momento! 🎉\n"
+                        f"Todas las solicitudes están cargadas y al día para *{tenant.name}*."
+                    )
+                else:
+                    lines = [f"📋 *PEDIDOS DE RECETAS PENDIENTES* ({len(pending_prescriptions)}) 💊\n"]
+                    for idx, p in enumerate(pending_prescriptions, 1):
+                        lines.append(
+                            f"*{idx}️⃣ Solicitud #{p.id}* — *{p.patient_name}* ({p.insurance})\n"
+                            f"   • DNI / Afiliado: {p.affiliate_number or 'No especificado'}\n"
+                            f"   • Medicación: *{p.medications}*\n"
+                            f"   • Celular: +{p.patient_phone}\n"
+                            f"   • Motivo: {p.reason or 'Renovación / Receta'}"
+                        )
+                        if p.pharmacy_notes:
+                            lines.append(f"   • Nota farmacia: _{p.pharmacy_notes}_")
+                        lines.append("")
+
+                    lines.append(
+                        f"✍️ _Podés pasarle estos datos a la Dra. para que los cargue en PAMI o su sistema._\n\n"
+                        f"👉 *Para avisarle a los pacientes cuando estén listas:*\n"
+                        f"• *recetas listas* _(les avisa automáticamente a todos por WhatsApp)_\n"
+                        f"• *receta lista #ID* _(le avisa solo al paciente de esa solicitud)_"
+                    )
+                    reply = "\n".join(lines)
+
+                await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
+                return True, reply
+
+            # I. Recetas Listas (Lote completo: marca como cargadas y notifica a los pacientes)
+            elif msg_lower in [
+                "recetas listas", "recetas cargadas", "recetas ya listas",
+                "recetas firmadas", "recetas listas todas", "recetas subidas",
+                "listas las recetas", "cargadas las recetas"
+            ]:
+                from app.models.tenant import PrescriptionRequest
+                pending_prescriptions = db.query(PrescriptionRequest).filter(
+                    PrescriptionRequest.tenant_id == tenant.id,
+                    PrescriptionRequest.status == "pendiente"
+                ).order_by(PrescriptionRequest.id.asc()).all()
+
+                if not pending_prescriptions:
+                    reply = (
+                        f"ℹ️ *No tenés pedidos de recetas pendientes para marcar como listas.*\n"
+                        f"¡Están todas al día en *{tenant.name}*! 👍"
+                    )
+                else:
+                    notified_names = []
+                    for p in pending_prescriptions:
+                        p.status = "cargada_en_sistema"
+                        p.updated_at = datetime.now(timezone.utc)
+                        notified_names.append(f"• {p.patient_name} ({p.insurance} - {p.medications})")
+
+                        patient_msg = (
+                            f"¡Hola {p.patient_name}! 👋 Te avisamos desde *{tenant.name}* que la Dra. ya cargó tu receta digital de *{p.medications}* en el sistema de {p.insurance}. 💊✨\n\n"
+                            f"Ya podés acercarte a la farmacia con tu credencial y DNI para retirarla. ¡Que tengas un excelente día! 🩺"
+                        )
+                        await tenant_service.send_branded_notification(tenant, p.patient_phone, patient_msg)
+
+                    db.commit()
+
+                    reply = (
+                        f"✅ *¡LISTO! RECETAS NOTIFICADAS* 🚀\n\n"
+                        f"Se envió un mensaje por WhatsApp a *{len(pending_prescriptions)} paciente(s)* confirmando que sus recetas ya están disponibles en farmacia:\n\n"
+                        + "\n".join(notified_names) +
+                        f"\n\n✨ Las solicitudes pasaron a estado _cargada_en_sistema_."
+                    )
+
+                await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
+                return True, reply
+
+            # J. Receta Lista Individual (ej: "receta lista #12" o "receta lista 12" o "receta 12 lista")
+            elif (
+                msg_lower.startswith("receta lista") or
+                msg_lower.startswith("receta cargada") or
+                re.match(r'^receta\s+#?\d+\s+(lista|cargada)', msg_lower)
+            ):
+                id_match = re.search(r'#?(\d+)', msg_lower)
+                if id_match:
+                    r_id = int(id_match.group(1))
+                    from app.models.tenant import PrescriptionRequest
+                    prescription = db.query(PrescriptionRequest).filter(
+                        PrescriptionRequest.id == r_id,
+                        PrescriptionRequest.tenant_id == tenant.id
+                    ).first()
+
+                    if not prescription:
+                        reply = f"⚠️ *No encontré ninguna solicitud de receta con el ID #{r_id}* para {tenant.name}."
+                    else:
+                        prescription.status = "cargada_en_sistema"
+                        prescription.updated_at = datetime.now(timezone.utc)
+                        db.commit()
+
+                        patient_msg = (
+                            f"¡Hola {prescription.patient_name}! 👋 Te avisamos desde *{tenant.name}* que la Dra. ya cargó tu receta digital de *{prescription.medications}* en el sistema de {prescription.insurance}. 💊✨\n\n"
+                            f"Ya podés acercarte a la farmacia con tu credencial y DNI para retirarla. ¡Que tengas un excelente día! 🩺"
+                        )
+                        await tenant_service.send_branded_notification(tenant, prescription.patient_phone, patient_msg)
+
+                        reply = (
+                            f"✅ *¡Solicitud #{r_id} completada y notificada!* 🚀\n\n"
+                            f"👤 *Paciente:* {prescription.patient_name} (+{prescription.patient_phone})\n"
+                            f"💊 *Medicación:* {prescription.medications} ({prescription.insurance})\n\n"
+                            f"Le avisamos por WhatsApp que ya puede retirarla en la farmacia."
+                        )
+                    await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
+                    return True, reply
+
+            # K. RAG Orgánico (Human-in-the-Loop): Check for pending patient inquiry
             from app.models.tenant import TenantInquiry
             pending_inquiry = db.query(TenantInquiry).filter(
                 TenantInquiry.tenant_id == tenant.id,
@@ -793,6 +922,56 @@ class TenantDispatcher:
             logger.info(f"🛑 Intent cancellation detected in chat for patient '{active_apt.patient_name}' (Turno #{active_apt.id}). Executing cancel_and_fill_gap...")
             await appointment_service.cancel_and_fill_gap(db, active_apt.id, reason=f"Cancelación informada por chat: '{msg_clean}'")
 
+        # Handle Prescription Request: [PEDIR_RECETA: {...}]
+        if "[PEDIR_RECETA:" in ai_reply:
+            receta_match = re.search(r'\[PEDIR_RECETA:\s*(\{.*?\})\]', ai_reply, re.DOTALL)
+            if receta_match:
+                try:
+                    r_data = json.loads(receta_match.group(1))
+                    ai_reply = re.sub(r'\[PEDIR_RECETA:\s*\{.*?\}\]', '', ai_reply).strip()
+                    p_name = str(r_data.get("paciente") or (active_apt.patient_name if active_apt else f"Paciente (+{clean_phone})")).strip()
+                    affiliate = str(r_data.get("dni_o_afiliado") or r_data.get("afiliado") or r_data.get("dni") or "").strip()
+                    os_name = str(r_data.get("obra_social") or "PAMI").strip()
+                    meds = str(r_data.get("medicamentos") or "").strip()
+                    m_reason = str(r_data.get("motivo") or "Renovación / Receta mensual").strip()
+                    pharmacy_notes = str(r_data.get("detalles_farmacia") or "").strip()
+
+                    from app.models.tenant import PrescriptionRequest
+                    prescription = PrescriptionRequest(
+                        tenant_id=tenant.id,
+                        patient_name=p_name,
+                        patient_phone=clean_phone,
+                        insurance=os_name,
+                        affiliate_number=affiliate,
+                        medications=meds,
+                        reason=m_reason,
+                        pharmacy_notes=pharmacy_notes,
+                        status="pendiente"
+                    )
+                    db.add(prescription)
+                    db.commit()
+                    db.refresh(prescription)
+                    logger.info(f"💊 Nuevo pedido de receta #{prescription.id} registrado para '{p_name}' ({os_name})")
+
+                    if tenant.owner_phone:
+                        sec_alert = (
+                            f"💊 *NUEVO PEDIDO DE RECETA DIGITAL* (Solicitud #{prescription.id})\n\n"
+                            f"👤 *Paciente:* {p_name}\n"
+                            f"📱 *Teléfono:* +{clean_phone}\n"
+                            f"🏥 *Obra Social:* {os_name}\n"
+                            f"🆔 *Afiliado / DNI:* {affiliate or 'A confirmar'}\n"
+                            f"💊 *Medicamento(s):* {meds}\n"
+                            f"📝 *Motivo / Detalle:* {m_reason}"
+                        )
+                        if pharmacy_notes:
+                            sec_alert += f"\n🏪 *Detalle farmacia:* {pharmacy_notes}"
+                        sec_alert += (
+                            f"\n\n👉 _Cuando la Dra. cargue las recetas en el sistema, podés avisarme escribiendo:_ *recetas listas* _o_ *receta lista #{prescription.id}* _y les aviso automáticamente por WhatsApp a los pacientes._"
+                        )
+                        await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=sec_alert)
+                except Exception as r_err:
+                    logger.error(f"Error parsing [PEDIR_RECETA]: {r_err}")
+
         # Handle Organic RAG / Human-in-the-Loop Inquiry
         if "[CONSULTAR_ADMINISTRACION:" in ai_reply:
             inq_match = re.search(r'\[CONSULTAR_ADMINISTRACION:\s*(\{.*?\})\]', ai_reply, re.DOTALL)
@@ -923,8 +1102,12 @@ class TenantDispatcher:
             "no viene", "no va a venir", "imprevisto", "ausente", "faltazo",
             "fuerza mayor", "cancela turnos", "contingencia"
         ])
+        is_prescription = any(w in msg_lower for w in [
+            "anota receta", "anotá receta", "receta para", "receta de",
+            "cargar receta", "cargá receta", "pedir receta", "pedido de receta", "nueva receta"
+        ])
 
-        if not (is_price_change or is_appointment or is_waitlist or is_holiday or is_absence):
+        if not (is_price_change or is_appointment or is_waitlist or is_holiday or is_absence or is_prescription):
             return None
 
         prompt = f"""
@@ -938,7 +1121,7 @@ El dueño o secretaria te acaba de enviar esta instrucción por WhatsApp:
 
 Debes clasificar la acción y responder estrictamente un JSON válido con esta estructura:
 {{
-  "action": "UPDATE_PRICE" | "CREATE_APPOINTMENT" | "ADD_WAITLIST" | "ADD_HOLIDAY_NOTE" | "DOCTOR_ABSENCE" | "UNKNOWN",
+  "action": "UPDATE_PRICE" | "CREATE_APPOINTMENT" | "ADD_WAITLIST" | "ADD_HOLIDAY_NOTE" | "DOCTOR_ABSENCE" | "CREATE_PRESCRIPTION" | "UNKNOWN",
   "plan_or_service": "nombre del plan o servicio modificado",
   "new_price": 55000 (número si aplica o null),
   "patient_or_member_name": "nombre de la persona",
@@ -946,6 +1129,9 @@ Debes clasificar la acción y responder estrictamente un JSON válido con esta e
   "doctor_or_service": "profesional o servicio",
   "date_time_str": "descripción de fecha y hora (ej: jueves 16:00 hs)",
   "alternative_day_str": "día u opción sugerida para reprogramar (ej: el jueves, próximo día de atención)",
+  "insurance": "PAMI, Iosper, OSECAC, Particular u otra obra social",
+  "affiliate_number": "número de carnet/afiliado o DNI si se menciona",
+  "medications": "nombre y dosis de los medicamentos solicitados",
   "reply_to_owner": "Mensaje cordial y ejecutivo confirmando el cambio exacto realizado en el sistema."
 }}
 """
@@ -1006,6 +1192,18 @@ Debes clasificar la acción y responder estrictamente un JSON válido con esta e
                         "alternative_day_str": alt_day,
                         "reply_to_owner": "Protocolo de imprevisto activado por regla directa."
                     }
+
+            # Regex fallback for prescription creation if offline
+            if not parsed and is_prescription:
+                p_match = re.search(r'(?:receta\s+(?:para|de)|anot[aá]\s+receta\s+(?:para|de)?)\s+([A-Za-záéíóúñÁÉÍÓÚÑ]+(?:\s+[A-Za-záéíóúñÁÉÍÓÚÑ]+)?)', message, re.IGNORECASE)
+                p_name_found = p_match.group(1).strip() if p_match else "Paciente"
+                parsed = {
+                    "action": "CREATE_PRESCRIPTION",
+                    "patient_or_member_name": p_name_found,
+                    "insurance": "PAMI" if "pami" in msg_lower else ("Iosper" if "iosper" in msg_lower else "Particular"),
+                    "medications": "Medicación según indicación",
+                    "phone": "5493434000000"
+                }
 
             if parsed:
                 action = parsed.get("action")
@@ -1156,6 +1354,39 @@ Debes clasificar la acción y responder estrictamente un JSON válido con esta e
                         f"Se detectaron *{found}* turnos de *{doc_target}* para el {res.get('target_date', 'día indicado')}.\n"
                         f"Se enviaron *{notified}* notificaciones por WhatsApp ofreciendo reprogramar para *{alt_day}*.\n"
                         f"Te iré avisando en tiempo real a medida que cada paciente elija su preferencia."
+                    )
+
+                elif action == "CREATE_PRESCRIPTION":
+                    p_name = parsed.get("patient_or_member_name") or "Paciente"
+                    p_phone = "".join(filter(str.isdigit, str(parsed.get("phone") or "5493434000000")))
+                    if len(p_phone) == 10 and not p_phone.startswith("54"):
+                        p_phone = "549" + p_phone
+                    elif len(p_phone) == 12 and p_phone.startswith("54") and not p_phone.startswith("549"):
+                        p_phone = "549" + p_phone[2:]
+                    os_name = parsed.get("insurance") or "PAMI"
+                    affiliate = parsed.get("affiliate_number") or ""
+                    meds = parsed.get("medications") or parsed.get("plan_or_service") or "Medicamentos según indicación"
+
+                    from app.models.tenant import PrescriptionRequest
+                    new_pr = PrescriptionRequest(
+                        tenant_id=tenant.id,
+                        patient_name=p_name,
+                        patient_phone=p_phone,
+                        insurance=os_name,
+                        affiliate_number=affiliate,
+                        medications=meds,
+                        reason="Solicitud registrada por secretaría",
+                        status="pendiente"
+                    )
+                    db.add(new_pr)
+                    db.commit()
+                    db.refresh(new_pr)
+                    return (
+                        f"✅ *¡Pedido de receta registrado!* (Solicitud #{new_pr.id})\n\n"
+                        f"👤 *Paciente:* {p_name}\n"
+                        f"🏥 *Obra Social:* {os_name}\n"
+                        f"💊 *Medicación:* {meds}\n\n"
+                        f"Quedó asentada como pendiente. Cuando la Dra. la cargue podés avisarme con *recetas listas* o *receta lista #{new_pr.id}*."
                     )
 
                 return reply

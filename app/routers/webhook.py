@@ -454,7 +454,10 @@ async def receive_whatsapp_webhook(
         "anotá a ", "anota a ", "agendá a ", "agendar a ", "sumá a ", "suma a ",
         "pausar sofia", "pausar turnero", "desactivar sofia", "modo manual", "frenar sofia",
         "activar sofia", "reanudar sofia", "modo automatico", "iniciar sofia",
-        "estado sofia", "status sofia", "recordatorios ahora", "enviar recordatorios", "recordar ahora"
+        "estado sofia", "status sofia", "recordatorios ahora", "enviar recordatorios", "recordar ahora",
+        "recetas", "ver recetas", "pedidos de recetas", "pedidos de receta", "recetas de hoy", "recetas pendientes",
+        "lista de recetas", "recetas pami", "recetas listas", "recetas cargadas", "recetas ya listas", "recetas firmadas",
+        "receta lista", "receta cargada", "cargar receta", "anotar receta", "anotá receta"
     )
     is_tenant_secretary_cmd = any(k in msg_lower_check for k in secretary_cmd_keywords)
 

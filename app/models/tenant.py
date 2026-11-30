@@ -46,6 +46,7 @@ class Tenant(Base):
     inactive_customers = relationship("InactiveCustomer", back_populates="tenant", cascade="all, delete-orphan")
     pack_payments = relationship("MessagePackPayment", back_populates="tenant", cascade="all, delete-orphan")
     inquiries = relationship("TenantInquiry", back_populates="tenant", cascade="all, delete-orphan")
+    prescription_requests = relationship("PrescriptionRequest", back_populates="tenant", cascade="all, delete-orphan")
 
 class TenantSession(Base):
     """
@@ -198,4 +199,29 @@ class TenantInquiry(Base):
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
     tenant = relationship("Tenant", back_populates="inquiries")
+
+
+class PrescriptionRequest(Base):
+    """
+    Gestor Autónomo de Recetas y Trámites Médicos (PAMI, Obras Sociales y Particulares):
+    Permite a los afiliados solicitar renovación o duplicado de recetas crónicas o resolver
+    inconvenientes de farmacia sin colapsar las líneas telefónicas del consultorio.
+    """
+    __tablename__ = "prescription_requests"
+
+    id = Column(Integer, primary_key=True, index=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True, nullable=False)
+    patient_name = Column(String, nullable=False)
+    patient_phone = Column(String, index=True, nullable=False)
+    insurance = Column(String, default="PAMI", index=True)         # "PAMI", "Iosper", "OSECAC", "Particular", etc.
+    affiliate_number = Column(String, nullable=True)               # N° de carnet / DNI del afiliado
+    medications = Column(Text, nullable=False)                     # e.g. "Losartán 50mg x 60"
+    reason = Column(String, nullable=True)                         # "Renovación crónica", "Vencida", "Rebotada en farmacia"
+    pharmacy_notes = Column(Text, nullable=True)                   # e.g. "Farmacia Del Pueblo dice que no impactó"
+    status = Column(String, default="pendiente", index=True)       # "pendiente", "cargada_en_sistema", "notificado_paciente", "rechazada"
+    doctor_notes = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
+
+    tenant = relationship("Tenant", back_populates="prescription_requests")
 
