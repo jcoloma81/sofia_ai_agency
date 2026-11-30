@@ -700,7 +700,8 @@ async def receive_whatsapp_webhook(
         prospect = db.query(Prospect).filter(Prospect.phone.in_(cand_phones)).first()
 
     # Enforce campaign isolation for dedicated Actualizador Pro line (1409866025551880)
-    is_actualizador_line = (recipient_phone_id == "1409866025551880" or getattr(settings, "META_PHONE_NUMBER_ID", "") == "1409866025551880")
+    actualizador_phone_id = getattr(settings, "META_ACTUALIZADOR_PHONE_NUMBER_ID", "1409866025551880")
+    is_actualizador_line = (recipient_phone_id == actualizador_phone_id)
     if is_actualizador_line and prospect and prospect.campaign != "actualizador_pro":
         prospect.campaign = "actualizador_pro"
         db.commit()

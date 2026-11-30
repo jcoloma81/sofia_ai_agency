@@ -32,7 +32,9 @@ class Settings(BaseSettings):
 
     # Official Meta WhatsApp Cloud API
     META_ACCESS_TOKEN: Optional[str] = None
-    META_PHONE_NUMBER_ID: Optional[str] = "1409866025551880"
+    META_PHONE_NUMBER_ID: Optional[str] = "1306573512540922"  # Sofía AI Agency / Salud (+54 9 343 572-0312)
+    META_SOFIA_PHONE_NUMBER_ID: str = "1306573512540922"       # Línea Oficial de Sofía
+    META_ACTUALIZADOR_PHONE_NUMBER_ID: str = "1409866025551880"  # Línea dedicada Actualizador Pro (+54 9 343 570-8612)
     META_WABA_ID: Optional[str] = "1592707075880588"
     META_VERIFY_TOKEN: str = "sofia_meta_secret_token_2026"
 

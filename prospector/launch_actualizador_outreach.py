@@ -40,26 +40,33 @@ async def run_actualizador_campaign(
     limit: int = 15,
     dry_run: bool = False,
     delay_seconds: int = 25,
-    template_name: str = "auto"
+    template_name: str = "auto",
+    include_emailed: bool = False
 ):
     if template_name == "auto":
         template_name = get_best_available_template()
     db = SessionLocal()
     try:
+        allowed_statuses = ["pending", "email_contacted"] if include_emailed else ["pending"]
         leads = db.query(Prospect).filter(
             Prospect.campaign == "actualizador_pro",
-            Prospect.status == "pending"
+            Prospect.status.in_(allowed_statuses),
+            Prospect.phone != None,
+            Prospect.phone != ""
         ).order_by(Prospect.id.asc()).limit(limit).all()
 
         if not leads:
             print("ℹ️ No hay prospectos pendientes en la campaña 'actualizador_pro'.")
             return
 
+        actualizador_phone_id = getattr(settings, "META_ACTUALIZADOR_PHONE_NUMBER_ID", "1409866025551880")
+        whatsapp.set_current_phone_id(actualizador_phone_id)
+
         print("=" * 75)
         print("🚀 DESPACHADOR OFICIAL DE PROSPECCIÓN (Actualizador Pro)")
-        print(f"🎯 Total a procesar: {len(leads)} comercios")
+        print(f"🎯 Total a procesar: {len(leads)} comercios (estados: {allowed_statuses})")
         print(f"📋 Plantilla Meta: {template_name}")
-        print(f"📱 Chip Emisor: {settings.META_PHONE_NUMBER_ID}")
+        print(f"📱 Chip Emisor: {actualizador_phone_id} (+54 9 343 570-8612)")
         print(f"⏱️ Intervalo entre envíos: {delay_seconds}s | Modo Dry-Run: {dry_run}")
         print("=" * 75)
 
@@ -78,14 +85,18 @@ async def run_actualizador_campaign(
             success = await whatsapp.send_whatsapp_template(
                 to_phone=clean_phone,
                 template_name=template_name,
-                language_code="es_AR"
+                language_code="es_AR",
+                phone_number_id=actualizador_phone_id
             )
 
             if success:
-                lead.status = "contacted"
+                lead.status = "whatsapp_contacted"
                 lead.updated_at = datetime.now(timezone.utc)
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+                note_entry = f"WhatsApp enviado ({template_name} - {now_str})"
+                lead.notes = f"{lead.notes} | {note_entry}" if lead.notes else note_entry
                 db.commit()
-                print(f"   ✅ Plantilla enviada con éxito. Estado actualizado a 'contacted'.")
+                print(f"   ✅ Plantilla enviada con éxito. Estado actualizado a 'whatsapp_contacted'.")
                 sent_count += 1
             else:
                 print(f"   ❌ Error al enviar plantilla a {clean_phone}.")
@@ -115,11 +126,13 @@ if __name__ == "__main__":
     parser.add_argument("--dry-run", action="store_true", help="Simula el envío sin disparar mensajes reales")
     parser.add_argument("--delay", type=int, default=25, help="Segundos entre envíos (default: 25)")
     parser.add_argument("--template", type=str, default="auto", help="Nombre de plantilla Meta (default: auto - elige v4 si está aprobada o v2)")
+    parser.add_argument("--include-emailed", action="store_true", help="Permite enviar seguimiento por WhatsApp a comercios previamente contactados por Email")
 
     args = parser.parse_args()
     asyncio.run(run_actualizador_campaign(
         limit=args.limit,
         dry_run=args.dry_run,
         delay_seconds=args.delay,
-        template_name=args.template
+        template_name=args.template,
+        include_emailed=args.include_emailed
     ))

@@ -17,8 +17,8 @@ def set_current_phone_id(phone_id: Optional[str]):
     _current_phone_number_id.set(phone_id)
 
 def get_current_phone_id() -> Optional[str]:
-    """Returns the contextual Meta Phone Number ID, or falls back to global settings."""
-    return _current_phone_number_id.get() or settings.META_PHONE_NUMBER_ID
+    """Returns the contextual Meta Phone Number ID, or falls back to Sofía's official line."""
+    return _current_phone_number_id.get() or getattr(settings, "META_SOFIA_PHONE_NUMBER_ID", "1306573512540922")
 
 def get_phone_candidates(phone: str) -> List[str]:
     """
@@ -113,7 +113,11 @@ async def _send_single_whatsapp_message(clean_phone: str, text: str, phone_numbe
             except Exception as e:
                 logger.error(f"Error calling Meta WhatsApp Cloud API for {target_phone}: {e}")
 
-    # 2. Whapi.Cloud Gateway Fallback
+    # 2. Whapi.Cloud Gateway (ONLY if Meta credentials are not configured at all)
+    if settings.META_ACCESS_TOKEN and active_phone_id:
+        logger.warning(f"⚠️ Meta Cloud API delivery failed for {clean_phone}. Skipping Whapi fallback to prevent cross-chip leakage.")
+        return False
+
     api_url = settings.WHATSAPP_API_URL
     api_token = settings.WHATSAPP_API_TOKEN
 
@@ -184,7 +188,8 @@ async def send_whatsapp_template(
     components: Optional[List[dict]] = None,
     tenant_id: Optional[int] = None,
     db: Optional[Any] = None,
-    body_params: Optional[List[str]] = None
+    body_params: Optional[List[str]] = None,
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Sends an approved Meta WhatsApp template to initiate outbound messaging without ban risk.
@@ -218,7 +223,7 @@ async def send_whatsapp_template(
         except Exception as e:
             logger.error(f"Error checking tenant quota in send_whatsapp_template: {e}")
 
-    active_phone_id = get_current_phone_id()
+    active_phone_id = phone_number_id or get_current_phone_id()
     if settings.META_ACCESS_TOKEN and active_phone_id:
         meta_url = f"https://graph.facebook.com/v20.0/{active_phone_id}/messages"
         meta_headers = {
@@ -276,7 +281,8 @@ async def send_whatsapp_document(
     to_phone: str,
     document_url: str,
     filename: str = "Propuesta_Sofia_IA.pdf",
-    caption: Optional[str] = None
+    caption: Optional[str] = None,
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Sends a PDF or document through Meta WhatsApp Cloud API or Whapi.Cloud.
@@ -284,7 +290,7 @@ async def send_whatsapp_document(
     clean_phone = "".join(filter(str.isdigit, to_phone))
 
     # 1. Official Meta WhatsApp Cloud API (Primary Enterprise Gateway)
-    active_phone_id = get_current_phone_id()
+    active_phone_id = phone_number_id or get_current_phone_id()
     if settings.META_ACCESS_TOKEN and active_phone_id:
         meta_url = f"https://graph.facebook.com/v20.0/{active_phone_id}/messages"
         meta_headers = {
@@ -316,7 +322,10 @@ async def send_whatsapp_document(
             except Exception as e:
                 logger.error(f"Error sending document via Meta WhatsApp Cloud API for {target_phone}: {e}")
 
-    # 2. Whapi.Cloud Fallback
+    # 2. Whapi.Cloud Fallback (ONLY if Meta credentials are not configured at all)
+    if settings.META_ACCESS_TOKEN and active_phone_id:
+        logger.warning(f"⚠️ Meta Cloud API document delivery failed for {clean_phone}. Skipping Whapi fallback to prevent cross-chip leakage.")
+        return False
     api_url = settings.WHATSAPP_API_URL
     api_token = settings.WHATSAPP_API_TOKEN
 
@@ -356,14 +365,15 @@ async def send_whatsapp_document(
 async def send_whatsapp_video(
     to_phone: str,
     video_url: str,
-    caption: Optional[str] = None
+    caption: Optional[str] = None,
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Sends a video through Meta WhatsApp Cloud API.
     """
     clean_phone = "".join(filter(str.isdigit, to_phone))
 
-    active_phone_id = get_current_phone_id()
+    active_phone_id = phone_number_id or get_current_phone_id()
     if settings.META_ACCESS_TOKEN and active_phone_id:
         meta_url = f"https://graph.facebook.com/v20.0/{active_phone_id}/messages"
         meta_headers = {
@@ -400,7 +410,8 @@ async def send_whatsapp_video(
 async def send_whatsapp_image(
     to_phone: str,
     image_url: str,
-    caption: Optional[str] = None
+    caption: Optional[str] = None,
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Sends an HD image / logo banner through Meta WhatsApp Cloud API.
@@ -408,7 +419,7 @@ async def send_whatsapp_image(
     """
     clean_phone = "".join(filter(str.isdigit, to_phone))
 
-    active_phone_id = get_current_phone_id()
+    active_phone_id = phone_number_id or get_current_phone_id()
     if settings.META_ACCESS_TOKEN and active_phone_id:
         meta_url = f"https://graph.facebook.com/v20.0/{active_phone_id}/messages"
         meta_headers = {
@@ -451,7 +462,8 @@ async def send_whatsapp_interactive_buttons(
     header_text: Optional[str] = None,
     footer_text: Optional[str] = None,
     template_name: Optional[str] = None,
-    template_body_params: Optional[List[str]] = None
+    template_body_params: Optional[List[str]] = None,
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Sends interactive quick-reply buttons via Meta WhatsApp Cloud API.
@@ -461,7 +473,7 @@ async def send_whatsapp_interactive_buttons(
     """
     clean_phone = "".join(filter(str.isdigit, to_phone))
 
-    active_phone_id = get_current_phone_id()
+    active_phone_id = phone_number_id or get_current_phone_id()
     if settings.META_ACCESS_TOKEN and active_phone_id:
         meta_url = f"https://graph.facebook.com/v20.0/{active_phone_id}/messages"
         meta_headers = {
@@ -479,7 +491,8 @@ async def send_whatsapp_interactive_buttons(
                 to_phone=clean_phone,
                 template_name=template_name,
                 language_code="es_AR",
-                body_params=clean_params
+                body_params=clean_params,
+                phone_number_id=active_phone_id
             )
             if sent_tpl:
                 return True
@@ -529,7 +542,7 @@ async def send_whatsapp_interactive_buttons(
     if buttons:
         btn_lines = "\n".join([f"• {b['title']}" for b in buttons])
         fallback_text += f"\n\n*Opciones:*\n{btn_lines}"
-    return await _send_single_whatsapp_message(clean_phone, fallback_text)
+    return await _send_single_whatsapp_message(clean_phone, fallback_text, phone_number_id=active_phone_id)
 
 
 async def send_owner_or_admin_alert(
@@ -540,7 +553,8 @@ async def send_owner_or_admin_alert(
     client_title: str = "Cliente",
     details_summary: str = "",
     template_candidates: Optional[List[str]] = None,
-    owner_email: Optional[str] = None
+    owner_email: Optional[str] = None,
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Bulletproof Multi-Channel (WhatsApp + Email) Owner/Admin Notification Gateway:
@@ -575,6 +589,7 @@ async def send_owner_or_admin_alert(
         except Exception as email_err:
             logger.debug(f"Dual email dispatch to {owner_email} failed: {email_err}")
 
+    active_phone_id = phone_number_id or get_current_phone_id()
     candidates = template_candidates or ["notificacion_operativa_v1", "alerta_nueva_cita_v1", "alerta_nueva_cita_v2"]
 
     for tmpl in candidates:
@@ -597,7 +612,8 @@ async def send_owner_or_admin_alert(
                 to_phone=clean_phone,
                 template_name=tmpl,
                 language_code="es_AR",
-                body_params=body_params
+                body_params=body_params,
+                phone_number_id=active_phone_id
             )
             if sent:
                 logger.info(f"✅ Owner/Admin alert delivered via Meta Template '{tmpl}' to {clean_phone}")
@@ -607,7 +623,7 @@ async def send_owner_or_admin_alert(
 
     # Fallback to direct message
     logger.info(f"Dispatching owner alert to {clean_phone} via standard message channel")
-    return await send_whatsapp_message(to_phone=clean_phone, text=fallback_text)
+    return await send_whatsapp_message(to_phone=clean_phone, text=fallback_text, phone_number_id=active_phone_id)
 
 
 async def notify_javier_meeting_scheduled(
@@ -795,16 +811,18 @@ async def notify_owner_demo_requested(
 async def send_whatsapp_audio(
     to_phone: str,
     audio_bytes: bytes,
-    filename: str = "sofia_voice.mp3"
+    filename: str = "sofia_voice.mp3",
+    phone_number_id: Optional[str] = None
 ) -> bool:
     """
     Sends an audio message (voice note) through Meta WhatsApp Cloud API.
     """
     clean_phone = "".join(filter(str.isdigit, to_phone))
 
-    if settings.META_ACCESS_TOKEN and settings.META_PHONE_NUMBER_ID:
+    active_phone_id = phone_number_id or get_current_phone_id()
+    if settings.META_ACCESS_TOKEN and active_phone_id:
         token = settings.META_ACCESS_TOKEN
-        phone_id = settings.META_PHONE_NUMBER_ID
+        phone_id = active_phone_id
         upload_url = f"https://graph.facebook.com/v20.0/{phone_id}/media"
         headers = {"Authorization": f"Bearer {token}"}
 

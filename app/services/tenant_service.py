@@ -478,6 +478,10 @@ REGLAS DE OPERACIÓN:
             )
             db.add(wl)
             db.commit()
+        else:
+            existing_wl.status = "activa"
+            existing_wl.offered_appointment_id = None
+            db.commit()
 
         # 6. Format and send interactive reminder
         date_str = format_appointment_datetime(new_apt.appointment_date)
