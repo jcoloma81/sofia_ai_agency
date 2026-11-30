@@ -175,20 +175,17 @@ class AppointmentService:
             if apt.tenant.owner_phone:
                 if was_saved_from_cutoff:
                     sec_text = (
-                        f"🎯 *¡TURNO RESCATADO A ÚLTIMO MOMENTO!*\n\n"
-                        f"El paciente titular *{apt.patient_name}* (+{apt.patient_phone}) acaba de confirmar "
-                        f"su turno del *{date_str}* con *{apt.doctor_or_service}*.\n\n"
-                        f"✅ Silla asegurada. Se cerró la oferta a la lista de espera."
+                        f"🎯 *¡Turno confirmado a último momento!*\n\n"
+                        f"¡Hola! Te aviso que *{apt.patient_name}* (+{apt.patient_phone}) acaba de confirmar "
+                        f"su consulta del *{date_str}* con la *{apt.doctor_or_service}*.\n\n"
+                        f"✅ Queda 100% confirmado en agenda. Ya di de baja el ofrecimiento a la lista de espera para no duplicar reservas 🙌"
                     )
                     evt = "Turno Rescatado Post-Corte"
                 else:
                     sec_text = (
-                        f"✅ *¡TURNO CONFIRMADO POR PACIENTE!*\n\n"
-                        f"👤 Paciente: *{apt.patient_name}*\n"
-                        f"📅 Fecha: *{date_str}*\n"
-                        f"👨‍⚕️ Profesional: *{apt.doctor_or_service}*\n"
-                        f"📱 Celular: +{apt.patient_phone}\n\n"
-                        f"El turno quedó 100% confirmado en agenda."
+                        f"✅ *¡Turno confirmado por paciente!*\n\n"
+                        f"¡Hola! Te aviso que *{apt.patient_name}* acaba de confirmar su turno de mañana *{date_str}* con la *{apt.doctor_or_service}* (Cel: +{apt.patient_phone}).\n\n"
+                        f"👉 Ya podés tildarlo como confirmado en tu libreta o agenda médica 👍"
                     )
                     evt = "Turno Confirmado"
 
@@ -198,7 +195,7 @@ class AppointmentService:
                     business_name=apt.tenant.name,
                     event_type=evt,
                     client_title=f"{apt.patient_name} (+{apt.patient_phone})",
-                    details_summary=f"Turno {date_str} confirmado.",
+                    details_summary=f"Turno {date_str} confirmado por paciente.",
                     owner_email=apt.tenant.owner_email
                 )
         return True
@@ -357,10 +354,10 @@ class AppointmentService:
         # 2. Alert Clinic Owner / Doctor on WhatsApp
         if tenant and tenant.owner_phone:
             owner_alert = (
-                f"⚠️ *AVISO DE CANCELACIÓN DE TURNO*\n\n"
-                f"El paciente *{apt.patient_name}* canceló su turno del *{date_str}* ({apt.doctor_or_service}).\n"
+                f"⚠️ *Aviso de cancelación*\n\n"
+                f"¡Hola! Te comento que *{apt.patient_name}* nos avisó que no podrá asistir a su turno de mañana *{date_str}* con la *{apt.doctor_or_service}*.\n"
                 f"Motivo: {reason or 'Imprevisto personal'}.\n\n"
-                f"🚀 *Sofía está activando la Lista de Espera de a 1 paciente para cubrir el hueco sin doble reserva.*"
+                f"🚀 Ya me pongo a contactar a la lista de espera para cubrir el hueco. Te aviso apenas un paciente lo tome para que lo anotes 🙌"
             )
             await whatsapp.send_owner_or_admin_alert(
                 to_phone=tenant.owner_phone,
@@ -368,7 +365,7 @@ class AppointmentService:
                 business_name=tenant.name,
                 event_type="Cancelación de Turno",
                 client_title=f"{apt.patient_name} (+{apt.patient_phone})",
-                details_summary=f"Fecha: {date_str}. Motivo: {reason or 'Imprevisto personal'}.",
+                details_summary=f"Cancelado {apt.patient_name} ({date_str}). Buscando reemplazo en lista de espera.",
                 owner_email=tenant.owner_email
             )
 
@@ -544,10 +541,10 @@ class AppointmentService:
         # Notify clinic owner
         if apt.tenant and apt.tenant.owner_phone:
             owner_msg = (
-                f"🎯 *¡HUECO CUBIERTO CON ÉXITO POR SOFÍA!*\n\n"
-                f"El turno del *{date_str}* ({apt.doctor_or_service}) que se había liberado "
-                f"fue reasignado exitosamente a *{cand.patient_name}* (Cel: +{cand.patient_phone}).\n\n"
-                f"💰 *Cero pérdida de facturación para la clínica.*"
+                f"🎉 *¡HUECO CUBIERTO CON ÉXITO!*\n\n"
+                f"¡Buenas noticias! El turno del *{date_str}* ({apt.doctor_or_service}) que se había liberado "
+                f"ya fue tomado y reasignado a *{cand.patient_name}* (Cel: +{cand.patient_phone}).\n\n"
+                f"👉 Por favor anotalo en tu libreta o agenda médica para que la doctora lo tenga presente 🙌"
             )
             await whatsapp.send_owner_or_admin_alert(
                 to_phone=apt.tenant.owner_phone,
@@ -555,7 +552,7 @@ class AppointmentService:
                 business_name=apt.tenant.name,
                 event_type="Hueco Reasignado",
                 client_title=f"{cand.patient_name} (+{cand.patient_phone})",
-                details_summary=f"Turno {date_str} reasignado exitosamente.",
+                details_summary=f"Turno {date_str} reasignado a {cand.patient_name}.",
                 owner_email=apt.tenant.owner_email
             )
 
@@ -706,9 +703,11 @@ class AppointmentService:
         # 4. Alert secretary
         if tenant and tenant.owner_phone:
             owner_msg = (
-                f"🎉 *¡ADELANTA-TURNOS EXITOSO!*\n\n"
-                f"El paciente *{vacant_apt.patient_name}* aceptó adelantar su turno para *MAÑANA {new_date_str}* ({vacant_apt.doctor_or_service}).\n"
-                f"📅 Su turno original del *{old_date_str}* quedó LIBRE en agenda para nuevos pacientes."
+                f"🎉 *¡Turno adelantado con éxito!*\n\n"
+                f"¡Hola! Te aviso que *{vacant_apt.patient_name}* aceptó adelantar su turno para *MAÑANA {new_date_str}* ({vacant_apt.doctor_or_service}).\n\n"
+                f"📝 Por favor actualizá tu libreta o agenda:\n"
+                f"• Anotá a *{vacant_apt.patient_name}* mañana {new_date_str}.\n"
+                f"• Su turno original del *{old_date_str}* quedó liberado para nuevos turnos."
             )
             await whatsapp.send_owner_or_admin_alert(
                 to_phone=tenant.owner_phone,
@@ -908,25 +907,22 @@ class AppointmentService:
 
         list_text = "\n".join(lines)
         report_msg = (
-            f"📋 *REPORTE DE TURNOS SIN CONFIRMAR (Para Mañana)*\n\n"
-            f"Hola! Aún quedan *{len(unconfirmed)} turnos* de mañana pendientes de confirmación:\n\n"
+            f"📋 *{tenant.name} · Turnos de Mañana*\n\n"
+            f"¡Hola! Te paso el resumen de los turnos de mañana que todavía no confirmaron:\n\n"
             f"{list_text}\n\n"
-            f"⏰ *A las 18:00 hs* se activará la lista de espera para ofrecer estos lugares.\n\n"
-            f"👉 *Control de la Secretaría:*\n"
-            f"• Si querés proteger a alguno: *«mantener a [Nombre]»* o *«mantener #{unconfirmed[0].id}»*.\n"
-            f"• Si querés proteger a todos: *«mantener todos»*.\n"
-            f"• Si no respondés nada: a las 18:00 hs Sofía activa la lista de espera de a 1 paciente."
+            f"👉 *¿Qué querés hacer?*\n"
+            f"• Si sabés que vienen o querés protegerlos, respondeme simplemente: *«mantener a [Nombre]»* o *«mantener todos»*.\n"
+            f"• Si no me respondés nada, *a las 18:00 hs* contacto a la lista de espera para cubrir el espacio y que la doctora no pierda la consulta 🙌"
         )
 
         names_summary = ", ".join([f"{a.patient_name} ({format_appointment_datetime(a.appointment_date)})" for a in unconfirmed])
-        await whatsapp.send_whatsapp_message(tenant.owner_phone, report_msg)
         await whatsapp.send_owner_or_admin_alert(
             to_phone=tenant.owner_phone,
             fallback_text=report_msg,
             business_name=tenant.name,
-            event_type="Reporte Turnos Sin Confirmar (17:30 hs)",
+            event_type="Turnos pendientes de confirmación",
             client_title="Secretaría",
-            details_summary=f"Sin confirmar ({len(unconfirmed)}): {names_summary}. Respondé 'mantener a [Nombre]' o 'mantener todos'.",
+            details_summary=f"Faltan confirmar {len(unconfirmed)} turnos para mañana. Podés responder 'mantener a [Nombre]' si vienen.",
             owner_email=tenant.owner_email
         )
         logger.info(f"🛡️ Escudo Secretaria: Report sent to {tenant.owner_phone} for '{tenant.name}' ({len(unconfirmed)} unconfirmed).")
@@ -1027,16 +1023,18 @@ class AppointmentService:
 
         if offered_count > 0 and tenant.owner_phone:
             cutoff_alert = (
-                f"🎯 *Corte de las 18:00 hs activado:* Se pusieron en oferta {offered_count} turnos de mañana aún sin confirmar "
-                f"hacia la lista de espera (de a 1 paciente por vez). El primero que confirme (de la lista o el titular si responde antes que otro lo tome) se queda con el lugar."
+                f"👩‍⚕️ *{tenant.name} · Reporte de las 18:00 hs*\n\n"
+                f"¡Hola! Te aviso que recién se cumplió el horario límite de confirmación.\n\n"
+                f"Como no tuvimos confirmación de *{offered_count} turno(s)* para mañana, ya activé la lista de espera automática de a 1 paciente para reasignar el lugar y cuidar la agenda de la doctora.\n\n"
+                f"Apenas un paciente confirme el hueco, te aviso por acá con nombre y teléfono para que lo anotes en tu libreta o agenda 👍"
             )
             await whatsapp.send_owner_or_admin_alert(
                 to_phone=tenant.owner_phone,
                 fallback_text=cutoff_alert,
                 business_name=tenant.name,
-                event_type="Corte 18:00 hs Ejecutado",
+                event_type="Lista de espera activada",
                 client_title="Secretaría",
-                details_summary=f"{offered_count} turnos abiertos a lista de espera.",
+                details_summary=f"Se abrieron {offered_count} turno(s) a lista de espera para cubrir huecos de mañana.",
                 owner_email=tenant.owner_email
             )
 

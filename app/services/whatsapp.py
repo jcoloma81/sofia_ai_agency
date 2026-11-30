@@ -590,6 +590,17 @@ async def send_owner_or_admin_alert(
             logger.debug(f"Dual email dispatch to {owner_email} failed: {email_err}")
 
     active_phone_id = phone_number_id or get_current_phone_id()
+
+    # 1. Primary Delivery: Direct conversational message (delivers full, warm, human text with emojis if 24h window is open)
+    try:
+        sent_direct = await send_whatsapp_message(to_phone=clean_phone, text=fallback_text, phone_number_id=active_phone_id)
+        if sent_direct:
+            logger.info(f"✅ Owner/Admin alert delivered directly via WhatsApp to {clean_phone}")
+            return True
+    except Exception as direct_err:
+        logger.debug(f"Direct WhatsApp alert failed for {clean_phone}, falling back to template: {direct_err}")
+
+    # 2. Secondary Fallback: Meta Pre-Approved Template (guarantees delivery if 24h customer window is closed)
     candidates = template_candidates or ["notificacion_operativa_v1", "alerta_nueva_cita_v1", "alerta_nueva_cita_v2"]
 
     for tmpl in candidates:
@@ -621,9 +632,8 @@ async def send_owner_or_admin_alert(
         except Exception as e:
             logger.debug(f"Template '{tmpl}' attempt failed for {clean_phone}: {e}")
 
-    # Fallback to direct message
-    logger.info(f"Dispatching owner alert to {clean_phone} via standard message channel")
-    return await send_whatsapp_message(to_phone=clean_phone, text=fallback_text, phone_number_id=active_phone_id)
+    logger.warning(f"Could not deliver owner/admin alert to {clean_phone} via direct message or templates.")
+    return False
 
 
 async def notify_javier_meeting_scheduled(

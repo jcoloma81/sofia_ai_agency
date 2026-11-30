@@ -7,11 +7,33 @@ from app.services.appointment_service import appointment_service
 from app.models.tenant import Tenant, Appointment
 
 @pytest.mark.asyncio
-async def test_send_owner_or_admin_alert_template_success():
-    """Verify that send_owner_or_admin_alert sends via approved Meta Template first."""
-    with patch("app.services.whatsapp.send_whatsapp_template", new_callable=AsyncMock) as mock_tmpl, \
-         patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_msg:
+async def test_send_owner_or_admin_alert_direct_success():
+    """Verify that send_owner_or_admin_alert sends conversational direct message first if 24h window is open."""
+    with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_msg, \
+         patch("app.services.whatsapp.send_whatsapp_template", new_callable=AsyncMock) as mock_tmpl:
 
+        mock_msg.return_value = True
+
+        result = await whatsapp.send_owner_or_admin_alert(
+            to_phone="5493434536447",
+            fallback_text="Fallback text alert",
+            business_name="Clínica Alvear",
+            event_type="Cancelación de Turno",
+            client_title="Juan Pérez (+549343111222)",
+            details_summary="Turno del 15/10 16:30 hs cancelado."
+        )
+
+        assert result is True
+        mock_msg.assert_called_once()
+        mock_tmpl.assert_not_called()
+
+@pytest.mark.asyncio
+async def test_send_owner_or_admin_alert_fallback_to_template():
+    """Verify that send_owner_or_admin_alert falls back to Meta Template if direct message fails (outside 24h window)."""
+    with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_msg, \
+         patch("app.services.whatsapp.send_whatsapp_template", new_callable=AsyncMock) as mock_tmpl:
+
+        mock_msg.return_value = False
         mock_tmpl.return_value = True
 
         result = await whatsapp.send_owner_or_admin_alert(
@@ -24,38 +46,13 @@ async def test_send_owner_or_admin_alert_template_success():
         )
 
         assert result is True
+        mock_msg.assert_called_once()
         mock_tmpl.assert_called_once()
         call_kwargs = mock_tmpl.call_args.kwargs
         assert call_kwargs["to_phone"] == "5493434536447"
         assert "notificacion_operativa_v1" in [call_kwargs["template_name"], "alerta_nueva_cita_v1", "alerta_nueva_cita_v2"]
         assert call_kwargs["body_params"][0] == "Clínica Alvear"
         assert call_kwargs["body_params"][1] == "Cancelación de Turno"
-        # Standard message should NOT be called since template succeeded
-        mock_msg.assert_not_called()
-
-@pytest.mark.asyncio
-async def test_send_owner_or_admin_alert_fallback_to_text():
-    """Verify that send_owner_or_admin_alert gracefully falls back to text if templates fail/pending."""
-    with patch("app.services.whatsapp.send_whatsapp_template", new_callable=AsyncMock) as mock_tmpl, \
-         patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_msg:
-
-        # All template candidates fail (e.g. pending review by Meta)
-        mock_tmpl.return_value = False
-        mock_msg.return_value = True
-
-        result = await whatsapp.send_owner_or_admin_alert(
-            to_phone="5493434536447",
-            fallback_text="Fallback text alert",
-            business_name="Sofía AI Agency",
-            event_type="Reunión Confirmada",
-            client_title="Berny",
-            details_summary="Turno para la tarde"
-        )
-
-        assert result is True
-        # Both templates tried, then fell back to message
-        assert mock_tmpl.call_count >= 1
-        mock_msg.assert_called_once_with(to_phone="5493434536447", text="Fallback text alert")
 
 @pytest.mark.asyncio
 async def test_notify_javier_meeting_scheduled_dual_channel():
