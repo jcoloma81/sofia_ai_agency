@@ -1,7 +1,7 @@
 import json
 import logging
 from typing import Optional, Tuple, Dict, Any
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 from app.models.tenant import Tenant, TenantSession, Appointment, MembershipPayment, WaitlistEntry
 from app.services import whatsapp
@@ -223,6 +223,8 @@ REGLAS DE OPERACIÓN:
 3. Si el usuario desea agendar, cancelar o confirmar un turno, guialo con empatía.{turnos_protocol}
 4. Si el usuario envía una foto o comprobante de transferencia, confirmale la recepción amablemente.
 5. Mantené las respuestas concisas (ideales para leer rápido en WhatsApp).
+6. Si el usuario pregunta sobre cómo funciona el sistema, cómo se conecta con la secretaria o costos de contratación de Sofía:
+   Explicá con calidez ejecutiva que Sofía se conecta directo a WhatsApp y se sincroniza en segundo plano con la agenda del consultorio (incluso si la secretaría utiliza libreta física en papel o planilla digital) mediante 'El Centinela', sin cambiar su rutina de trabajo. Y aclarale que Javier se comunicará con la administración para coordinar la propuesta formal adaptada a la escala del consultorio.
 """
         return prompt.strip()
 
@@ -351,6 +353,178 @@ REGLAS DE OPERACIÓN:
             "waitlist_phone": actual_boss,
             "waitlist_id": wl_entry.id,
             "patient_phone": actual_sec
+        }
+
+    @staticmethod
+    async def setup_consultorio_avenida_demo(
+        db: Session,
+        target_phone: str,
+        contact_name: str = "Director",
+        doctor_name: str = "Dra. Gabriela Pesutto",
+        specialty: str = "Médica Clínica (PAMI)",
+        clinic_name: str = "Consultorio Avenida",
+        appointment_hour: str = "10:30"
+    ) -> Dict[str, Any]:
+        """
+        Sets up and dispatches an interactive live demo of Consultorio Avenida directly to target_phone:
+        1. Ensures the 'consultorio_avenida' tenant exists and is calibrated with PAMI & Dra. Gabriela Pesutto.
+        2. Binds target_phone to 'consultorio_avenida' session.
+        3. Cleans past test appointments for target_phone in this tenant.
+        4. Creates a 24h interactive appointment for tomorrow at appointment_hour hs.
+        5. Pre-registers backup waitlist candidate so gap-fill works if recipient reschedules.
+        6. Sends official Meta interactive reminder (recordatorio_turno_v2) with [SÍ, CONFIRMO] and [NO, REPROGRAMAR].
+        """
+        from app.services.boss_mode import normalize_argentine_phone
+        from app.services.appointment_service import format_appointment_datetime
+
+        clean_target = "".join(filter(str.isdigit, target_phone))
+        norm_target = normalize_argentine_phone(clean_target)
+        boss_phone = "".join(filter(str.isdigit, str(settings.WHATSAPP_ALERT_PHONE or "5493434536447")))
+
+        # 1. Get or create Tenant
+        tenant = db.query(Tenant).filter(Tenant.slug == "consultorio_avenida").first()
+        kb_data = {
+            "clinica": clinic_name,
+            "profesional": doctor_name,
+            "especialidad": specialty,
+            "obras_sociales": [
+                "PAMI (Atención integral a jubilados y pensionados)",
+                "Particular con reintegro",
+                "Obras Sociales principales y prepagas"
+            ],
+            "atencion_pami": "Sí, la Dra. Gabriela Pesutto atiende pacientes de PAMI. Se atiende con carnet de afiliado y DNI vigente.",
+            "horarios": "Lunes a Viernes de 8:30 a 12:30 hs y de 16:30 a 20:00 hs",
+            "direccion": clinic_name,
+            "modalidad_gestion": "Atención médica integral. Agenda adaptada a la rutina del consultorio (papel o digital) con recordatorios automáticos de 24 hs"
+        }
+        if not tenant:
+            tenant = Tenant(
+                slug="consultorio_avenida",
+                name=clinic_name,
+                business_type="salud",
+                owner_name=doctor_name,
+                owner_phone=boss_phone,
+                branding_header=f"🏥 *{clinic_name.upper()}*\n_Dra. Gabriela Pesutto · Médica Clínica (PAMI)_\n",
+                deep_link_keyword="Consultorio_Avenida",
+                modules_enabled=json.dumps(["turnos_rellena_huecos", "recordatorios", "faq"]),
+                knowledge_base=json.dumps(kb_data, ensure_ascii=False),
+                active=True
+            )
+            db.add(tenant)
+            db.commit()
+            db.refresh(tenant)
+        else:
+            tenant.name = clinic_name
+            tenant.owner_name = doctor_name
+            tenant.owner_phone = boss_phone
+            tenant.branding_header = f"🏥 *{clinic_name.upper()}*\n_Dra. Gabriela Pesutto · Médica Clínica (PAMI)_\n"
+            tenant.deep_link_keyword = "Consultorio_Avenida"
+            tenant.knowledge_base = json.dumps(kb_data, ensure_ascii=False)
+            tenant.active = True
+            db.commit()
+            db.refresh(tenant)
+
+        # 2. Bind active session for target phone and boss phone
+        TenantService.set_active_session(db, norm_target, tenant.slug)
+        TenantService.set_active_session(db, boss_phone, tenant.slug)
+
+        # 3. Clean past test appointments for this target phone in this tenant
+        db.query(Appointment).filter(
+            Appointment.tenant_id == tenant.id,
+            Appointment.patient_phone.in_([norm_target, clean_target])
+        ).delete()
+        db.commit()
+
+        # 4. Calculate appointment date for tomorrow at appointment_hour (e.g. 10:30 hs local time = UTC -3)
+        now_dt = utc_now()
+        local_now = now_dt - timedelta(hours=3)
+        tom_local = local_now + timedelta(days=1)
+        try:
+            h_str, m_str = appointment_hour.split(":")
+            hour_val, min_val = int(h_str), int(m_str)
+        except Exception:
+            hour_val, min_val = 10, 30
+
+        apt_local = tom_local.replace(hour=hour_val, minute=min_val, second=0, microsecond=0)
+        apt_utc = apt_local + timedelta(hours=3)
+
+        new_apt = Appointment(
+            tenant_id=tenant.id,
+            patient_name=contact_name,
+            patient_phone=norm_target,
+            doctor_or_service=f"{doctor_name} ({specialty})",
+            appointment_date=apt_utc,
+            status="recordatorio_24h",
+            notes="Turno demo interactivo oficial",
+            reminder_24h_sent_at=now_dt
+        )
+        db.add(new_apt)
+        db.commit()
+        db.refresh(new_apt)
+
+        # 5. Pre-register backup waitlist candidate (Laura Benítez / boss phone) for gap fill demo
+        existing_wl = db.query(WaitlistEntry).filter(
+            WaitlistEntry.tenant_id == tenant.id,
+            WaitlistEntry.patient_phone == boss_phone
+        ).first()
+        if not existing_wl:
+            wl = WaitlistEntry(
+                tenant_id=tenant.id,
+                patient_name="Laura Benítez (PAMI)",
+                patient_phone=boss_phone,
+                doctor_or_service=f"{doctor_name} ({specialty})",
+                preferred_time_range="Mañana después de las 10:00 hs",
+                status="activa"
+            )
+            db.add(wl)
+            db.commit()
+
+        # 6. Format and send interactive reminder
+        date_str = format_appointment_datetime(new_apt.appointment_date)
+        full_day_str = format_appointment_datetime(new_apt.appointment_date, include_day_name=True)
+        if " a las " in full_day_str:
+            tpl_day_part, tpl_hour_part = full_day_str.split(" a las ", 1)
+            tpl_hour_part = tpl_hour_part.replace(" hs", "").strip()
+        else:
+            tpl_day_part, tpl_hour_part = date_str, appointment_hour
+
+        body_text = (
+            f"Hola *{contact_name}*! Te recordamos que *MAÑANA* es tu turno "
+            f"el día *{date_str}* con la *{doctor_name}* ({specialty}) en *{clinic_name}*.\n\n"
+            f"⏰ Por favor confirmá tu asistencia antes de las *18:00 hs de hoy* para conservar tu lugar en agenda."
+        )
+        buttons = [
+            {"id": f"confirm_apt_{new_apt.id}", "title": "SÍ, CONFIRMO"},
+            {"id": f"cancel_apt_{new_apt.id}", "title": "NO, REPROGRAMAR"}
+        ]
+
+        sent = await whatsapp.send_whatsapp_interactive_buttons(
+            to_phone=norm_target,
+            body_text=TenantService.format_branded_message(tenant, body_text),
+            buttons=buttons,
+            header_text=f"🏥 {clinic_name[:30]}",
+            template_name="recordatorio_turno_v2",
+            template_body_params=[
+                contact_name,
+                clinic_name,
+                f"Mañana {tpl_day_part}",
+                tpl_hour_part,
+                f"{doctor_name} ({specialty})",
+                clinic_name
+            ]
+        )
+
+        return {
+            "status": "success",
+            "sent": sent,
+            "tenant_id": tenant.id,
+            "tenant_slug": tenant.slug,
+            "appointment_id": new_apt.id,
+            "patient_name": contact_name,
+            "patient_phone": norm_target,
+            "doctor": doctor_name,
+            "clinic": clinic_name,
+            "date_display": date_str
         }
 
 tenant_service = TenantService()

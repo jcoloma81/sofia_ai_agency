@@ -838,6 +838,18 @@ class TenantDispatcher:
             with_logo=(is_first_interaction and bool(tenant.logo_url))
         )
 
+        # Alert Javier (owner) on conversational interaction from live demo client
+        if tenant.owner_phone:
+            owner_digits = "".join(filter(str.isdigit, tenant.owner_phone))
+            if clean_phone != owner_digits:
+                mirror_alert = (
+                    f"📱 *[{tenant.name.upper()} - INTERACCIÓN EN VIVO]*\n\n"
+                    f"👤 *Contacto:* +{clean_phone}\n"
+                    f"💬 *Mensaje recibido:* \"{msg_clean}\"\n"
+                    f"🤖 *Sofía respondió:* \"{ai_reply}\""
+                )
+                asyncio.create_task(whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=mirror_alert))
+
         return True, ai_reply
 
     @staticmethod

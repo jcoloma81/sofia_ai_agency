@@ -1970,6 +1970,7 @@ async def process_boss_message(
             help_msg = (
                 "🎭 *Comandos de Demostración en Vivo para Clientes:*\n\n"
                 "Activá el modo que necesites antes de entrar a tu reunión:\n"
+                "• `#demo enviar <teléfono> <nombre>` 🚀 (Dispara demo interactiva de Consultorio Avenida / Dra. Pesutto)\n"
                 "• `#demo consultorio` 🏥 (Médico / Odontológico)\n"
                 "• `#demo veterinaria` 🐾 (Veterinaria / Pet Shop)\n"
                 "• `#demo gym` 💪 (Gimnasio / Padel / Fitness)\n"
@@ -1979,6 +1980,34 @@ async def process_boss_message(
                 "💡 Para ver el estado actual: `#demo status`"
             )
             return True, help_msg, "demo_help"
+        elif any(subcmd.startswith(prefix) for prefix in ["enviar ", "mandar ", "disparar ", "avenida "]):
+            orig_parts = clean_text.split()
+            parts = subcmd.split()
+            if len(parts) >= 2:
+                phone_candidate = parts[1]
+                name_candidate = " ".join(orig_parts[2:]).strip() if len(orig_parts) > 2 else "Director"
+                digits_target = "".join(filter(str.isdigit, phone_candidate))
+                if len(digits_target) >= 8:
+                    from app.services.tenant_service import tenant_service
+                    res = await tenant_service.setup_consultorio_avenida_demo(
+                        db=db,
+                        target_phone=digits_target,
+                        contact_name=name_candidate
+                    )
+                    reply = (
+                        f"🚀 *¡DEMOSTRACIÓN ENVIADA CON ÉXITO!*\n\n"
+                        f"🏥 *Consultorio:* {res.get('clinic', 'Consultorio Avenida')}\n"
+                        f"👩‍⚕️ *Profesional:* {res.get('doctor', 'Dra. Gabriela Pesutto')}\n"
+                        f"👤 *Destinatario:* {res.get('patient_name', name_candidate)} (+{res.get('patient_phone')})\n"
+                        f"🗓 *Turno asignado:* {res.get('date_display', 'Mañana 10:30 hs')}\n\n"
+                        f"📲 *Estado:* {'✅ Recordatorio interactivo enviado a su WhatsApp' if res.get('sent') else '⚠️ Registrado y en cola'}\n\n"
+                        f"💡 _En cuanto presione un botón o responda por WhatsApp, te notificaré al instante en este chat._"
+                    )
+                    return True, reply, "consultorio_avenida_demo_dispatched"
+                else:
+                    return True, "⚠️ Por favor indicá un número de teléfono válido (ej: `#demo enviar 549343XXXXXXX Carlos`).", "demo_invalid_phone"
+            else:
+                return True, "⚠️ Formato: `#demo enviar <teléfono> <nombre>` (ej: `#demo enviar 549343XXXXXXX Carlos`).", "demo_missing_args"
         elif subcmd in ["reset", "stop", "salir", "apagar", "cancelar"] or lower_text in ["demo reset", "reset demo"]:
             reply = live_demo_service.reset_demo_mode()
             return True, reply, "demo_reset"
