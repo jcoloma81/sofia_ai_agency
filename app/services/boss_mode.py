@@ -1985,7 +1985,7 @@ async def process_boss_message(
             parts = subcmd.split()
             if len(parts) >= 2:
                 phone_candidate = parts[1]
-                name_candidate = " ".join(orig_parts[2:]).strip() if len(orig_parts) > 2 else "Director"
+                name_candidate = " ".join(orig_parts[2:]).strip() if len(orig_parts) > 2 else "Maxi"
                 digits_target = "".join(filter(str.isdigit, phone_candidate))
                 if len(digits_target) >= 8:
                     from app.services.tenant_service import tenant_service

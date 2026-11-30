@@ -359,7 +359,7 @@ REGLAS DE OPERACIÓN:
     async def setup_consultorio_avenida_demo(
         db: Session,
         target_phone: str,
-        contact_name: str = "Director",
+        contact_name: str = "Maxi",
         doctor_name: str = "Dra. Gabriela Pesutto",
         specialty: str = "Médica Clínica (PAMI)",
         clinic_name: str = "Consultorio Avenida",

@@ -21,7 +21,7 @@ from app.services.tenant_service import tenant_service
 async def main():
     parser = argparse.ArgumentParser(description="Disparar demo interactiva de Consultorio Avenida")
     parser.add_argument("--phone", required=True, help="Número de WhatsApp del destinatario (ej: 549343XXXXXXX)")
-    parser.add_argument("--name", default="Director", help="Nombre del destinatario (ej: Carlos)")
+    parser.add_argument("--name", default="Maxi", help="Nombre del destinatario (ej: Maxi)")
     parser.add_argument("--doctor", default="Dra. Gabriela Pesutto", help="Nombre del profesional")
     parser.add_argument("--specialty", default="Médica Clínica (PAMI)", help="Especialidad")
     parser.add_argument("--clinic", default="Consultorio Avenida", help="Nombre del consultorio")
