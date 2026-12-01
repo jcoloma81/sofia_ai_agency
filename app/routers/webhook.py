@@ -450,19 +450,47 @@ async def receive_whatsapp_webhook(
     secretary_cmd_keywords = (
         "agenda de mañana", "agenda mañana", "ver agenda", "turnos de mañana", "turnos mañana",
         "estado de turnos", "turnos libres", "sin confirmar", "reporte de turnos", "reporte",
-        "mantener a ", "mantener #", "mantener todos", "liberar turnos", "liberar huecos",
+        "mantener a ", "mantener #", "mantener todos", "liberar turnos", "liberar huecos", "liberar", "cortar",
         "anotá a ", "anota a ", "agendá a ", "agendar a ", "sumá a ", "suma a ",
         "pausar sofia", "pausar turnero", "desactivar sofia", "modo manual", "frenar sofia",
         "activar sofia", "reanudar sofia", "modo automatico", "iniciar sofia",
-        "estado sofia", "status sofia", "recordatorios ahora", "enviar recordatorios", "recordar ahora",
+        "estado sofia", "status sofia", "como esta sofia", "recordatorios ahora", "enviar recordatorios", "recordar ahora",
         "recetas", "ver recetas", "pedidos de recetas", "pedidos de receta", "recetas de hoy", "recetas pendientes",
         "lista de recetas", "recetas pami", "recetas listas", "recetas cargadas", "recetas ya listas", "recetas firmadas",
-        "receta lista", "receta cargada", "cargar receta", "anotar receta", "anotá receta"
+        "recetas subidas", "listas las recetas", "lista la receta", "cargadas las recetas", "cargada la receta",
+        "receta lista", "receta cargada", "receta firmada", "receta subida", "cargar receta", "anotar receta", "anotá receta"
     )
-    is_tenant_secretary_cmd = any(k in msg_lower_check for k in secretary_cmd_keywords)
+    is_tenant_secretary_cmd = any(k in msg_lower_check for k in secretary_cmd_keywords) or msg_lower_check in {"estado", "status", "receta"}
+
+    # Check if boss phone is owner of a tenant with a pending Organic RAG patient inquiry
+    has_pending_secretary_inquiry = False
+    if is_boss_number(clean_phone) and not is_tenant_secretary_cmd:
+        try:
+            from app.models.tenant import TenantInquiry
+            boss_phone_variants = [clean_phone]
+            if clean_phone.startswith("549"):
+                boss_phone_variants.append("54" + clean_phone[3:])
+            elif clean_phone.startswith("54") and not clean_phone.startswith("549"):
+                boss_phone_variants.append("549" + clean_phone[2:])
+            owned_ids = [
+                t_row.id for t_row in db.query(Tenant.id).filter(
+                    Tenant.owner_phone.in_(boss_phone_variants),
+                    Tenant.active == True
+                ).all()
+            ]
+            if owned_ids:
+                pending_inq = db.query(TenantInquiry).filter(
+                    TenantInquiry.tenant_id.in_(owned_ids),
+                    TenantInquiry.status == "pending_secretary"
+                ).first()
+                if pending_inq:
+                    has_pending_secretary_inquiry = True
+        except Exception as inq_chk_err:
+            logger.debug(f"Error checking pending secretary inquiry for boss phone: {inq_chk_err}")
 
     # Check if boss is explicitly targeting a tenant via hashtag (e.g. #alvear, #clinica_alvear) or in patient simulation
     is_boss_tenant_override = False
+    is_boss_patient_sim = False
     if is_boss_number(clean_phone):
         boss_rec = db.query(Prospect).filter(Prospect.phone == clean_phone).first()
         first_w = msg_lower_check.split()[0] if msg_lower_check else ""
@@ -521,9 +549,10 @@ async def receive_whatsapp_webhook(
             target_t = TenantService.get_tenant_by_slug(db, sim_slug)
             if target_t:
                 is_boss_tenant_override = True
+                is_boss_patient_sim = True
                 TenantService.set_active_session(db, clean_phone, target_t.slug)
 
-    if is_boss_number(clean_phone) and not is_appointment_button and not is_tenant_secretary_cmd and not is_boss_tenant_override:
+    if is_boss_number(clean_phone) and not is_appointment_button and not is_tenant_secretary_cmd and not is_boss_tenant_override and not has_pending_secretary_inquiry:
         boss_record = db.query(Prospect).filter(Prospect.phone == clean_phone).first()
 
         # Check if boss is running a live Prospect Simulation
@@ -630,7 +659,8 @@ async def receive_whatsapp_webhook(
             message=cleaned_msg,
             interactive_button_id=button_id,
             image_bytes=image_bytes,
-            image_mime=image_mime
+            image_mime=image_mime,
+            force_patient_mode=is_boss_patient_sim
         )
         if handled:
             return {"status": "success", "tenant": tenant.slug, "reply": tenant_reply}

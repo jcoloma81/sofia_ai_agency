@@ -26,24 +26,7 @@ class TenantDispatcher:
     """
 
     @staticmethod
-    async def process_tenant_message(
-        db: Session,
-        tenant: Tenant,
-        phone: str,
-        message: str,
-        interactive_button_id: Optional[str] = None,
-        image_bytes: Optional[bytes] = None,
-        image_mime: str = "image/jpeg"
-    ) -> Tuple[bool, str]:
-        """
-        Processes an incoming message for a resolved Tenant.
-        Returns (handled: bool, reply_text: str).
-        """
-        clean_phone = "".join(filter(str.isdigit, phone))
-        msg_clean = message.strip()
-        msg_lower = msg_clean.lower()
-        btn_id = interactive_button_id or ""
-
+    def _is_patient_interactive_action(btn_id: str, msg_lower: str) -> bool:
         template_btn_texts = {
             "sí adelantar turno", "si adelantar turno",
             "mantener turno actual",
@@ -54,7 +37,7 @@ class TenantDispatcher:
             "sí, confirmo", "si, confirmo", "no, reprogramar",
             "acepto reprogramar", "que me llamen", "cancelar turno"
         }
-        is_patient_btn = bool(
+        return bool(
             (btn_id and (
                 btn_id.startswith("claim_apt_") or
                 btn_id.startswith("reject_apt_") or
@@ -67,18 +50,157 @@ class TenantDispatcher:
             )) or (msg_lower in template_btn_texts)
         )
 
-        # -------------------------------------------------------------
-        # 0. HANDLE SECRETARY COMMANDS (ESCUDO PARA LA SECRETARIA / CONTROL MANUAL)
-        # -------------------------------------------------------------
+    @staticmethod
+    def _resolve_sender_role(
+        tenant: Tenant,
+        clean_phone: str,
+        btn_id: str,
+        msg_lower: str,
+        force_patient_mode: bool = False
+    ) -> str:
+        """
+        CARRIL 0 — EL PORTERO (Separación estricta de roles):
+        Separa de entrada Secretaría/Dirección vs Paciente antes de ejecutar cualquier flujo.
+        - Si force_patient_mode=True (ej. 'modo paciente <consultorio>' en Modo Jefe) -> 'patient'.
+        - Si owner_phone toca un botón interactivo de turno (demos) -> 'patient'.
+        - Cualquier otro mensaje desde owner_phone -> SIEMPRE 'secretary' (blindado, jamás cae en paciente).
+        - Cualquier otro teléfono -> SIEMPRE 'patient' (jamás ejecuta comandos de secretaría).
+        """
+        if force_patient_mode:
+            return "patient"
+
         owner_digits = "".join(filter(str.isdigit, tenant.owner_phone or ""))
-        cand_owner = {owner_digits}
+        cand_owner = {owner_digits} if owner_digits else set()
         if owner_digits.startswith("549"):
             cand_owner.add("54" + owner_digits[3:])
         elif owner_digits.startswith("54") and not owner_digits.startswith("549"):
             cand_owner.add("549" + owner_digits[2:])
 
         is_owner_phone = bool(owner_digits and clean_phone in cand_owner)
-        if is_owner_phone and not is_patient_btn:
+        if is_owner_phone and not TenantDispatcher._is_patient_interactive_action(btn_id, msg_lower):
+            return "secretary"
+        return "patient"
+
+    @staticmethod
+    async def process_tenant_message(
+        db: Session,
+        tenant: Tenant,
+        phone: str,
+        message: str,
+        interactive_button_id: Optional[str] = None,
+        image_bytes: Optional[bytes] = None,
+        image_mime: str = "image/jpeg",
+        force_patient_mode: bool = False
+    ) -> Tuple[bool, str]:
+        """
+        Despachador Maestro por 4 Carriles Blindados:
+          • Carril 0 — El Portero (Rol: Secretaría vs Paciente)
+          • Carril 1 — Turnos y Huecos (Botones interactivos + respuestas de recordatorio/espera/corte 18hs)
+          • Carril 2 — Recetas y Farmacia (Multi-obra social con memoria conversacional)
+          • Carril 3 — Consultas Repetitivas y Memoria (FAQ + RAG Orgánico con Secretaría)
+        Returns (handled: bool, reply_text: str).
+        """
+        clean_phone = "".join(filter(str.isdigit, phone))
+        msg_clean = message.strip()
+        msg_lower = msg_clean.lower()
+        btn_id = interactive_button_id or ""
+
+        # -------------------------------------------------------------
+        # CARRIL 0: EL PORTERO (SEPARACIÓN ESTRICTA DE ROLES)
+        # -------------------------------------------------------------
+        sender_role = TenantDispatcher._resolve_sender_role(
+            tenant=tenant,
+            clean_phone=clean_phone,
+            btn_id=btn_id,
+            msg_lower=msg_lower,
+            force_patient_mode=force_patient_mode
+        )
+        if sender_role == "secretary":
+            return await TenantDispatcher._handle_secretary_lane(
+                db=db,
+                tenant=tenant,
+                msg_clean=msg_clean,
+                msg_lower=msg_lower
+            )
+
+        # -------------------------------------------------------------
+        # CARRIL 1A: BOTONES INTERACTIVOS DE PACIENTE
+        # -------------------------------------------------------------
+        handled_btn, btn_reply = await TenantDispatcher._handle_patient_buttons_lane(
+            db=db,
+            tenant=tenant,
+            clean_phone=clean_phone,
+            btn_id=btn_id
+        )
+        if handled_btn:
+            return True, btn_reply
+
+        # -------------------------------------------------------------
+        # CARRIL MULTIMEDIA: COMPROBANTES DE TRANSFERENCIA
+        # -------------------------------------------------------------
+        if image_bytes and len(image_bytes) > 1000:
+            await billing_service.process_receipt_image(db, clean_phone, image_bytes, mime_type=image_mime)
+            return True, "Comprobante procesado."
+
+        # -------------------------------------------------------------
+        # CARRIL 1B: TURNOS Y HUECOS POR TEXTO (ESPERA / CORTE 18HS / CONFIRMACIÓN)
+        # -------------------------------------------------------------
+        handled_apt, apt_reply = await TenantDispatcher._handle_patient_appointments_text_lane(
+            db=db,
+            tenant=tenant,
+            clean_phone=clean_phone,
+            msg_clean=msg_clean,
+            msg_lower=msg_lower
+        )
+        if handled_apt:
+            return True, apt_reply
+
+        # -------------------------------------------------------------
+        # CARRIL PROMOS / REACTIVACIÓN
+        # -------------------------------------------------------------
+        if "quiero la promo" in msg_lower or "me interesa la promo" in msg_lower:
+            cust = db.query(InactiveCustomer).filter(
+                InactiveCustomer.tenant_id == tenant.id,
+                InactiveCustomer.customer_phone == clean_phone
+            ).order_by(InactiveCustomer.id.desc()).first()
+            if cust:
+                cust.status = "interesado"
+                db.commit()
+                reply = (
+                    f"🎉 *¡Excelente!* Hemos registrado tu solicitud para la promoción de *{tenant.name}*.\n"
+                    f"Un asesor de administración te enviará las opciones de pago para confirmar tu pase."
+                )
+                await tenant_service.send_branded_notification(tenant, clean_phone, reply)
+                if tenant.owner_phone:
+                    await whatsapp.send_whatsapp_message(
+                        tenant.owner_phone,
+                        f"🔥 *LEAD CALIENTE:* {cust.customer_name} (+{cust.customer_phone}) pidió la promo de {tenant.name}."
+                    )
+                return True, reply
+
+        # -------------------------------------------------------------
+        # CARRIL 2 (RECETAS) + CARRIL 3 (FAQ / MEMORIA) + AGENDAMIENTO AI
+        # -------------------------------------------------------------
+        return await TenantDispatcher._handle_patient_ai_lane(
+            db=db,
+            tenant=tenant,
+            clean_phone=clean_phone,
+            msg_clean=msg_clean
+        )
+
+    @staticmethod
+    async def _handle_secretary_lane(
+        db: Session,
+        tenant: Tenant,
+        msg_clean: str,
+        msg_lower: str
+    ) -> Tuple[bool, str]:
+        """
+        CARRIL SECRETARÍA / DIRECCIÓN (Blindado):
+        Atiende exclusivamente comandos operativos, bandeja de recetas, respuestas RAG pendientes
+        e instrucciones administrativas. Jamás deriva a flujos de pacientes.
+        """
+        if True:
             # A. Kill Switch: Pausar Sofía (Modo Manual)
             if msg_lower in ["pausar sofia", "pausar", "desactivar sofia", "pausar turnero", "modo manual", "frenar sofia"]:
                 tenant.is_paused = True
@@ -365,9 +487,19 @@ class TenantDispatcher:
             await whatsapp.send_whatsapp_message(tenant.owner_phone, help_reply)
             return True, help_reply
 
-        # -------------------------------------------------------------
-        # 1. HANDLE INTERACTIVE BUTTON CLICKS
-        # -------------------------------------------------------------
+    @staticmethod
+    async def _handle_patient_buttons_lane(
+        db: Session,
+        tenant: Tenant,
+        clean_phone: str,
+        btn_id: str
+    ) -> Tuple[bool, str]:
+        """
+        CARRIL 1A: Botones interactivos de WhatsApp (Confirmar, Cancelar, Lista de Espera,
+        Adelanta-Turnos, Contingencia Médica, Promos).
+        """
+        if not btn_id:
+            return False, ""
 
         # A. Confirm Appointment Button
         if btn_id.startswith("confirm_apt_"):
@@ -572,16 +704,20 @@ class TenantDispatcher:
             except Exception as e:
                 logger.error(f"Error claiming promo {btn_id}: {e}")
 
-        # -------------------------------------------------------------
-        # 2. HANDLE BANK TRANSFER RECEIPT IMAGES (MULTIMODAL AI)
-        # -------------------------------------------------------------
-        if image_bytes and len(image_bytes) > 1000:
-            res = await billing_service.process_receipt_image(db, clean_phone, image_bytes, mime_type=image_mime)
-            return True, "Comprobante procesado."
+        return False, ""
 
-        # -------------------------------------------------------------
-        # 3. TEXT & TEMPLATE BUTTON INTENT DETECTION: APPOINTMENTS (SALUD / TURNOS)
-        # -------------------------------------------------------------
+    @staticmethod
+    async def _handle_patient_appointments_text_lane(
+        db: Session,
+        tenant: Tenant,
+        clean_phone: str,
+        msg_clean: str,
+        msg_lower: str
+    ) -> Tuple[bool, str]:
+        """
+        CARRIL 1B: Respuestas de texto de Turnos y Huecos (Lista de espera 1 a 1,
+        Adelanta-Turnos, Corte de las 18:00 hs / Confirmación tardía y Confirmación/Cancelación).
+        """
         if "turnos_rellena_huecos" in tenant.modules_enabled or tenant.business_type in ["salud", "medicina", "estetica"]:
             time_threshold = utc_now() - timedelta(hours=2)
 
@@ -749,32 +885,19 @@ class TenantDispatcher:
                     await appointment_service.confirm_appointment(db, recent_apt.id, sender_phone=clean_phone)
                     return True, "Turno confirmado."
 
-        # -------------------------------------------------------------
-        # 4. TEXT INTENT DETECTION: PROMOS / REACTIVATION
-        # -------------------------------------------------------------
-        if "quiero la promo" in msg_lower or "me interesa la promo" in msg_lower:
-            cust = db.query(InactiveCustomer).filter(
-                InactiveCustomer.tenant_id == tenant.id,
-                InactiveCustomer.customer_phone == clean_phone
-            ).order_by(InactiveCustomer.id.desc()).first()
-            if cust:
-                cust.status = "interesado"
-                db.commit()
-                reply = (
-                    f"🎉 *¡Excelente!* Hemos registrado tu solicitud para la promoción de *{tenant.name}*.\n"
-                    f"Un asesor de administración te enviará las opciones de pago para confirmar tu pase."
-                )
-                await tenant_service.send_branded_notification(tenant, clean_phone, reply)
-                if tenant.owner_phone:
-                    await whatsapp.send_whatsapp_message(
-                        tenant.owner_phone,
-                        f"🔥 *LEAD CALIENTE:* {cust.customer_name} (+{cust.customer_phone}) pidió la promo de {tenant.name}."
-                    )
-                return True, reply
+        return False, ""
 
-        # -------------------------------------------------------------
-        # 5. CONVERSATIONAL AI (GEMINI) USING TENANT'S KNOWLEDGE BASE
-        # -------------------------------------------------------------
+    @staticmethod
+    async def _handle_patient_ai_lane(
+        db: Session,
+        tenant: Tenant,
+        clean_phone: str,
+        msg_clean: str
+    ) -> Tuple[bool, str]:
+        """
+        CARRIL 2 (Recetas Multi-Obra Social) + CARRIL 3 (Consultas FAQ y Memoria Orgánica)
+        + Agendamiento Autónomo con memoria conversacional de corto plazo por sesión.
+        """
         system_prompt = tenant_service.build_tenant_system_prompt(tenant)
 
         # Context Awareness: Check if sender has an upcoming appointment in this clinic/business (never in the past)
@@ -830,35 +953,67 @@ class TenantDispatcher:
                     InactiveCustomer.customer_phone == clean_phone
                 ).order_by(InactiveCustomer.id.desc()).first()
 
-            if past_patient:
-                prof_info = f" con {past_patient.service_or_product}" if past_patient.service_or_product else ""
-                system_prompt += (
-                    f"\n\nDATOS DEL PACIENTE HISTÓRICO QUE TE ESTÁ ESCRIBIENDO:\n"
-                    f"- Nombre del paciente: {past_patient.customer_name}\n"
-                    f"- Profesional o tratamiento habitual: {past_patient.service_or_product or 'Consulta Médica General'}\n"
-                    f"- Notas de su ficha histórica: {past_patient.response_notes or 'Paciente de la clínica'}\n\n"
-                    f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
-                    f"1. Reconocé a {past_patient.customer_name} saludándolo cordialmente por su nombre.\n"
-                    f"2. Mostrá cercanía: si pide turno o consulta, ofrecé agendarlo{prof_info} o preguntale en qué podés ayudarlo hoy.\n"
-                )
-            else:
-                # Also check historical appointments in Appointment table (e.g. appointments from past months)
-                past_apt = db.query(Appointment).filter(
-                    Appointment.tenant_id == tenant.id,
-                    Appointment.patient_phone == clean_phone
-                ).order_by(Appointment.appointment_date.desc()).first()
-                if past_apt:
-                    prof_info = f" con {past_apt.doctor_or_service}" if past_apt.doctor_or_service else ""
-                    last_dt = format_appointment_datetime(past_apt.appointment_date) if past_apt.appointment_date else "fecha anterior"
+                if past_patient:
+                    prof_info = f" con {past_patient.service_or_product}" if past_patient.service_or_product else ""
                     system_prompt += (
                         f"\n\nDATOS DEL PACIENTE HISTÓRICO QUE TE ESTÁ ESCRIBIENDO:\n"
-                        f"- Nombre del paciente: {past_apt.patient_name}\n"
-                        f"- Profesional habitual: {past_apt.doctor_or_service or 'Consulta Médica General'}\n"
-                        f"- Última atención registrada: {last_dt}\n\n"
+                        f"- Nombre del paciente: {past_patient.customer_name}\n"
+                        f"- Profesional o tratamiento habitual: {past_patient.service_or_product or 'Consulta Médica General'}\n"
+                        f"- Notas de su ficha histórica: {past_patient.response_notes or 'Paciente de la clínica'}\n\n"
                         f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
-                        f"1. Reconocé a {past_apt.patient_name} saludándolo cordialmente por su nombre.\n"
-                        f"2. Mostrá cercanía: reconocé que es un paciente habitual que ya se atendió en la clínica{prof_info}. Si pide turno o consulta, ofrecé agendarlo{prof_info} o preguntale en qué podés ayudarlo hoy.\n"
+                        f"1. Reconocé a {past_patient.customer_name} saludándolo cordialmente por su nombre.\n"
+                        f"2. Mostrá cercanía: si pide turno o consulta, ofrecé agendarlo{prof_info} o preguntale en qué podés ayudarlo hoy.\n"
                     )
+                else:
+                    # Also check historical appointments in Appointment table (e.g. appointments from past months)
+                    past_apt = db.query(Appointment).filter(
+                        Appointment.tenant_id == tenant.id,
+                        Appointment.patient_phone == clean_phone
+                    ).order_by(Appointment.appointment_date.desc()).first()
+                    if past_apt:
+                        prof_info = f" con {past_apt.doctor_or_service}" if past_apt.doctor_or_service else ""
+                        last_dt = format_appointment_datetime(past_apt.appointment_date) if past_apt.appointment_date else "fecha anterior"
+                        system_prompt += (
+                            f"\n\nDATOS DEL PACIENTE HISTÓRICO QUE TE ESTÁ ESCRIBIENDO:\n"
+                            f"- Nombre del paciente: {past_apt.patient_name}\n"
+                            f"- Profesional habitual: {past_apt.doctor_or_service or 'Consulta Médica General'}\n"
+                            f"- Última atención registrada: {last_dt}\n\n"
+                            f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
+                            f"1. Reconocé a {past_apt.patient_name} saludándolo cordialmente por su nombre.\n"
+                            f"2. Mostrá cercanía: reconocé que es un paciente habitual que ya se atendió en la clínica{prof_info}. Si pide turno o consulta, ofrecé agendarlo{prof_info} o preguntale en qué podés ayudarlo hoy.\n"
+                        )
+
+        # Load recent multi-turn conversation memory from TenantSession (enables multi-step prescription/booking flows)
+        session = db.query(TenantSession).filter(TenantSession.phone == clean_phone).first()
+        session_ctx: Dict[str, Any] = {}
+        if session and session.context_data:
+            try:
+                parsed_ctx = json.loads(session.context_data)
+                if isinstance(parsed_ctx, dict):
+                    session_ctx = parsed_ctx
+            except Exception:
+                session_ctx = {}
+
+        is_first_interaction = (session is None or not session_ctx)
+
+        gemini_contents = []
+        if session and session.tenant_slug == tenant.slug:
+            last_dt = session.last_interaction
+            if last_dt is not None:
+                if last_dt.tzinfo is None:
+                    last_dt = last_dt.replace(tzinfo=timezone.utc)
+                is_recent_window = (utc_now() - last_dt) <= timedelta(minutes=45)
+            else:
+                is_recent_window = True
+
+            if is_recent_window:
+                for turn in session_ctx.get("recent_messages", [])[-6:]:
+                    t_role = turn.get("role")
+                    t_text = (turn.get("text") or "").strip()
+                    if t_role in ("user", "model") and t_text:
+                        gemini_contents.append({"role": t_role, "parts": [{"text": t_text}]})
+
+        gemini_contents.append({"role": "user", "parts": [{"text": msg_clean}]})
 
         ai_reply = None
 
@@ -866,7 +1021,7 @@ class TenantDispatcher:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key={settings.GEMINI_API_KEY}"
             payload = {
                 "systemInstruction": {"parts": [{"text": system_prompt}]},
-                "contents": [{"role": "user", "parts": [{"text": msg_clean}]}],
+                "contents": gemini_contents,
                 "generationConfig": {"temperature": 0.6, "maxOutputTokens": 600}
             }
             try:
@@ -1031,9 +1186,23 @@ class TenantDispatcher:
                 except Exception as inq_err:
                     logger.error(f"Error parsing [CONSULTAR_ADMINISTRACION]: {inq_err}")
 
-        # Send response branded with the Tenant's header and logo (if it's their first message)
-        session = db.query(TenantSession).filter(TenantSession.phone == clean_phone).first()
-        is_first_interaction = (session is None or session.context_data == "{}")
+        # Defensive sweep: guarantee no internal action tags ever leak to patients
+        ai_reply = re.sub(
+            r'\[(AGENDAR_TURNO|PEDIR_RECETA|CONSULTAR_ADMINISTRACION|CANCEL_APPOINTMENT_INTENT)[^\]]*\]',
+            '',
+            ai_reply,
+            flags=re.DOTALL
+        ).strip()
+
+        # Persist recent conversational turns in TenantSession for multi-step flows (prescriptions/booking)
+        try:
+            recent_msgs = list(session_ctx.get("recent_messages", []))
+            recent_msgs.append({"role": "user", "text": msg_clean})
+            recent_msgs.append({"role": "model", "text": ai_reply})
+            session_ctx["recent_messages"] = recent_msgs[-8:]
+            tenant_service.set_active_session(db, clean_phone, tenant.slug, context=session_ctx)
+        except Exception as sess_err:
+            logger.warning(f"Error saving conversational turn to TenantSession: {sess_err}")
 
         await tenant_service.send_branded_notification(
             tenant=tenant,
