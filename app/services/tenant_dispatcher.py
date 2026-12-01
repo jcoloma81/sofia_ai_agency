@@ -208,58 +208,21 @@ class TenantDispatcher:
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
                 return True, reply
 
-            # I. Recetas Listas (Lote completo: marca como cargadas y notifica a los pacientes)
-            elif msg_lower in [
-                "recetas listas", "recetas cargadas", "recetas ya listas",
-                "recetas firmadas", "recetas listas todas", "recetas subidas",
-                "listas las recetas", "cargadas las recetas"
-            ]:
-                from app.models.tenant import PrescriptionRequest
-                pending_prescriptions = db.query(PrescriptionRequest).filter(
-                    PrescriptionRequest.tenant_id == tenant.id,
-                    PrescriptionRequest.status == "pendiente"
-                ).order_by(PrescriptionRequest.id.asc()).all()
-
-                if not pending_prescriptions:
-                    reply = (
-                        f"ℹ️ *No tenés pedidos de recetas pendientes para marcar como listas.*\n"
-                        f"¡Están todas al día en *{tenant.name}*! 👍"
-                    )
-                else:
-                    notified_names = []
-                    for p in pending_prescriptions:
-                        p.status = "cargada_en_sistema"
-                        p.updated_at = datetime.now(timezone.utc)
-                        notified_names.append(f"• {p.patient_name} ({p.insurance} - {p.medications})")
-
-                        patient_msg = (
-                            f"¡Hola {p.patient_name}! 👋 Te avisamos desde *{tenant.name}* que la Dra. ya cargó tu receta digital de *{p.medications}* en el sistema de {p.insurance}. 💊✨\n\n"
-                            f"Ya podés acercarte a la farmacia con tu credencial y DNI para retirarla. ¡Que tengas un excelente día! 🩺"
-                        )
-                        await tenant_service.send_branded_notification(tenant, p.patient_phone, patient_msg)
-
-                    db.commit()
-
-                    reply = (
-                        f"✅ *¡LISTO! RECETAS NOTIFICADAS* 🚀\n\n"
-                        f"Se envió un mensaje por WhatsApp a *{len(pending_prescriptions)} paciente(s)* confirmando que sus recetas ya están disponibles en farmacia:\n\n"
-                        + "\n".join(notified_names) +
-                        f"\n\n✨ Las solicitudes pasaron a estado _cargada_en_sistema_."
-                    )
-
-                await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
-                return True, reply
-
-            # J. Receta Lista Individual (ej: "receta lista #12" o "receta lista 12" o "receta 12 lista")
+            # I. Receta(s) Lista(s) / Cargada(s) (Individual por ID o Lote)
             elif (
-                msg_lower.startswith("receta lista") or
-                msg_lower.startswith("receta cargada") or
-                re.match(r'^receta\s+#?\d+\s+(lista|cargada)', msg_lower)
+                any(w in msg_lower for w in [
+                    "recetas listas", "receta lista", "recetas cargadas", "receta cargada", "recetas ya listas",
+                    "recetas firmadas", "receta firmada", "recetas listas todas", "recetas subidas", "receta subida",
+                    "listas las recetas", "lista la receta", "cargadas las recetas", "cargada la receta"
+                ])
+                or (msg_lower.startswith("receta") and any(w in msg_lower for w in ["lista", "cargada", "firmada", "subida"]))
             ):
+                from app.models.tenant import PrescriptionRequest
+
+                # Check if specific ID is mentioned (e.g. #8 or 8)
                 id_match = re.search(r'#?(\d+)', msg_lower)
                 if id_match:
                     r_id = int(id_match.group(1))
-                    from app.models.tenant import PrescriptionRequest
                     prescription = db.query(PrescriptionRequest).filter(
                         PrescriptionRequest.id == r_id,
                         PrescriptionRequest.tenant_id == tenant.id
@@ -286,6 +249,49 @@ class TenantDispatcher:
                         )
                     await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
                     return True, reply
+
+                # No specific ID mentioned: Batch or single pending resolution!
+                pending_prescriptions = db.query(PrescriptionRequest).filter(
+                    PrescriptionRequest.tenant_id == tenant.id,
+                    PrescriptionRequest.status == "pendiente"
+                ).order_by(PrescriptionRequest.id.asc()).all()
+
+                if not pending_prescriptions:
+                    reply = (
+                        f"ℹ️ *No tenés pedidos de recetas pendientes para marcar como listas.*\n"
+                        f"¡Están todas al día en *{tenant.name}*! 👍"
+                    )
+                else:
+                    notified_names = []
+                    for p in pending_prescriptions:
+                        p.status = "cargada_en_sistema"
+                        p.updated_at = datetime.now(timezone.utc)
+                        notified_names.append(f"• {p.patient_name} ({p.insurance} - {p.medications})")
+
+                        patient_msg = (
+                            f"¡Hola {p.patient_name}! 👋 Te avisamos desde *{tenant.name}* que la Dra. ya cargó tu receta digital de *{p.medications}* en el sistema de {p.insurance}. 💊✨\n\n"
+                            f"Ya podés acercarte a la farmacia con tu credencial y DNI para retirarla. ¡Que tengas un excelente día! 🩺"
+                        )
+                        await tenant_service.send_branded_notification(tenant, p.patient_phone, patient_msg)
+
+                    db.commit()
+
+                    if len(pending_prescriptions) == 1:
+                        p_single = pending_prescriptions[0]
+                        reply = (
+                            f"✅ *¡LISTO! RECETA NOTIFICADA* 🚀\n\n"
+                            f"Se envió un mensaje por WhatsApp a *{p_single.patient_name}* (+{p_single.patient_phone}) confirmando que su receta de *{p_single.medications}* ({p_single.insurance}) ya está disponible en la farmacia. 🩺"
+                        )
+                    else:
+                        reply = (
+                            f"✅ *¡LISTO! RECETAS NOTIFICADAS* 🚀\n\n"
+                            f"Se envió un mensaje por WhatsApp a *{len(pending_prescriptions)} paciente(s)* confirmando que sus recetas ya están disponibles en farmacia:\n\n"
+                            + "\n".join(notified_names) +
+                            f"\n\n✨ Las solicitudes pasaron a estado _cargada_en_sistema_."
+                        )
+
+                await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
+                return True, reply
 
             # K. RAG Orgánico (Human-in-the-Loop): Check for pending patient inquiry
             from app.models.tenant import TenantInquiry
@@ -339,6 +345,25 @@ class TenantDispatcher:
             if admin_reply:
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, admin_reply)
                 return True, admin_reply
+
+            # Fallback for unrecognized secretary/owner message:
+            # Under NO CIRCUMSTANCES should the clinic owner/secretary be treated as a patient!
+            help_reply = (
+                f"👩‍⚕️ *PANEL DE SECRETARÍA Y ADMINISTRACIÓN ({tenant.name})*\n\n"
+                f"No reconocí la instrucción *\"{msg_clean}\"*. Te comparto los comandos disponibles:\n\n"
+                f"💊 *Recetas y Trámites de Farmacia:*\n"
+                f"• *recetas* (ver solicitudes pendientes)\n"
+                f"• *receta lista* o *recetas listas* (avisarle a los pacientes por WhatsApp)\n"
+                f"• *receta lista #ID* (marcar una solicitud específica)\n\n"
+                f"📅 *Gestión de Turnos y Agenda:*\n"
+                f"• *reporte* o *turnos mañana* (resumen de la agenda)\n"
+                f"• *mantener a [Nombre]* (proteger turno de corte)\n"
+                f"• *liberar turnos* (ejecutar corte y reasignar a lista de espera)\n"
+                f"• *recordatorios ahora* (disparar envíos ya)\n"
+                f"• *pausar sofia* / *activar sofia*"
+            )
+            await whatsapp.send_whatsapp_message(tenant.owner_phone, help_reply)
+            return True, help_reply
 
         # -------------------------------------------------------------
         # 1. HANDLE INTERACTIVE BUTTON CLICKS

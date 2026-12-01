@@ -116,8 +116,8 @@ async def test_secretary_query_and_batch_complete_prescriptions():
             message="recetas listas"
         )
         assert handled is True
-        assert "RECETAS NOTIFICADAS" in reply
-        assert "cargada_en_sistema" in reply
+        assert ("RECETAS NOTIFICADAS" in reply or "RECETA NOTIFICADA" in reply)
+        assert ("cargada_en_sistema" in reply or "ya está disponible" in reply)
 
         # Verify in DB: all are now cargada_en_sistema
         pending = db.query(PrescriptionRequest).filter(
@@ -176,3 +176,55 @@ async def test_single_prescription_marked_ready():
         patient_msg = mock_branded.call_args[1].get("body_text", "") or (mock_branded.call_args[0][2] if len(mock_branded.call_args[0]) > 2 else "")
         assert "Iosper" in patient_msg
         assert "Enalapril 10mg" in patient_msg
+
+@pytest.mark.asyncio
+async def test_owner_singular_receta_lista_and_shield():
+    db = next(get_db())
+    tenant = db.query(Tenant).filter(Tenant.slug == "consultorio_avenida").first()
+    assert tenant is not None
+
+    secretary_phone = tenant.owner_phone
+
+    # 1. Create a pending prescription
+    pr = PrescriptionRequest(
+        tenant_id=tenant.id,
+        patient_name="Esther Giménez",
+        patient_phone="5493435730520",
+        insurance="PAMI",
+        affiliate_number="4378980",
+        medications="Losartán 40 mg",
+        reason="Renovación",
+        status="pendiente"
+    )
+    db.add(pr)
+    db.commit()
+    db.refresh(pr)
+
+    # 2. Secretary sends singular 'receta lista' without ID
+    with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_send_wa, \
+         patch("app.services.tenant_service.TenantService.send_branded_notification", new_callable=AsyncMock) as mock_branded:
+        handled, reply = await tenant_dispatcher.process_tenant_message(
+            db=db,
+            tenant=tenant,
+            phone=secretary_phone,
+            message="receta lista"
+        )
+        assert handled is True
+        assert "RECETA NOTIFICADA" in reply or "RECETAS NOTIFICADAS" in reply
+        assert "Esther Giménez" in reply
+
+        db.refresh(pr)
+        assert pr.status == "cargada_en_sistema"
+
+    # 3. Secretary sends arbitrary message: must get secretary panel, NOT patient AI!
+    with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_send_wa:
+        handled, reply = await tenant_dispatcher.process_tenant_message(
+            db=db,
+            tenant=tenant,
+            phone=secretary_phone,
+            message="hola que tal"
+        )
+        assert handled is True
+        assert "PANEL DE SECRETARÍA" in reply
+        assert "Laura" not in reply
+
