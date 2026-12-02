@@ -77,9 +77,40 @@ def doctor_report_tenant(db):
 
 @pytest.mark.asyncio
 async def test_send_doctor_daily_closing_report(db, doctor_report_tenant):
-    """Verifies that the daily closing report calculates metrics and dispatches WhatsApp alert."""
-    ok = await appointment_service.send_doctor_daily_closing_report(db, doctor_report_tenant.id)
-    assert ok is True
+    """Verifies that the daily closing report calculates metrics and dispatches WhatsApp alert without duplicating Dr./a."""
+    from unittest.mock import AsyncMock, patch
+    with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa:
+        ok = await appointment_service.send_doctor_daily_closing_report(db, doctor_report_tenant.id)
+        assert ok is True
+        mock_wa.assert_called_once()
+        sent_text = mock_wa.call_args.kwargs.get("text", "")
+        assert "Dr. Federico Rossi" in sent_text
+        assert "Dr./a Dr." not in sent_text
+
+@pytest.mark.asyncio
+async def test_skip_empty_doctor_daily_closing_report(db):
+    """Verifies that clinics with 0 appointments today and 0 tomorrow do NOT receive noisy closing reports."""
+    from unittest.mock import AsyncMock, patch
+    empty_t = db.query(Tenant).filter(Tenant.slug == "clinica_empty_report_test").first()
+    if not empty_t:
+        empty_t = Tenant(
+            slug="clinica_empty_report_test",
+            name="Clínica Vacía Test",
+            business_type="salud",
+            owner_phone="5493434556699",
+            owner_name="Dra. Laura Demo",
+            active=True
+        )
+        db.add(empty_t)
+        db.commit()
+        db.refresh(empty_t)
+    db.query(Appointment).filter(Appointment.tenant_id == empty_t.id).delete()
+    db.commit()
+
+    with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa:
+        ok = await appointment_service.send_doctor_daily_closing_report(db, empty_t.id)
+        assert ok is False
+        mock_wa.assert_not_called()
 
 def test_cron_endpoint_daily_doctor_report(doctor_report_tenant):
     """Verifies POST /api/tenants/cron/run-daily-doctor-report triggers successfully."""

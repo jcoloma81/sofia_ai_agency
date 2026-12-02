@@ -154,20 +154,14 @@ class AppointmentService:
             is_demo = (apt.tenant.slug == "consultorio_avenida" or "demo" in (apt.notes or "").lower())
             if is_demo:
                 msg = (
-                    f"✅ *¡Turno confirmado con éxito!*\n\n"
-                    f"👤 Paciente: *{apt.patient_name}*\n"
-                    f"👨‍⚕️ Profesional: *{apt.doctor_or_service}*\n"
-                    f"📅 Fecha: *{date_str}*\n\n"
-                    f"¡Te esperamos puntual! Recordá concurrir con carnet de PAMI y DNI.\n\n"
-                    f"✨ _(Demostración en Vivo: El turno ya quedó bloqueado en agenda y la secretaría fue notificada al instante sin cruzar una sola llamada telefónica)._"
+                    f"¡Perfecto, *{apt.patient_name}*! 🙌 Tu turno del *{date_str}* con *{apt.doctor_or_service}* ya quedó confirmado.\n\n"
+                    f"Te esperamos puntual. Recordá traer tu credencial y DNI.\n\n"
+                    f"_(Demo en vivo: en este mismo instante secretaría ya recibió tu confirmación automáticamente, sin llamados)._"
                 )
             else:
                 msg = (
-                    f"✅ *¡Turno confirmado con éxito!*\n\n"
-                    f"👤 Paciente: *{apt.patient_name}*\n"
-                    f"👨‍⚕️ Profesional: *{apt.doctor_or_service}*\n"
-                    f"📅 Fecha: *{date_str}*\n\n"
-                    f"¡Te esperamos puntual! Ante cualquier duda o imprevisto, avisanos por este medio."
+                    f"¡Perfecto, *{apt.patient_name}*! 🙌 Tu turno del *{date_str}* con *{apt.doctor_or_service}* ya quedó confirmado.\n\n"
+                    f"Te esperamos puntual. Si te surge algún imprevisto, avisanos por acá mismo."
                 )
             await tenant_service.send_branded_notification(apt.tenant, apt.patient_phone, msg)
 
@@ -247,7 +241,10 @@ class AppointmentService:
             if tenant and tenant.owner_phone:
                 await whatsapp.send_whatsapp_message(
                     tenant.owner_phone,
-                    f"ℹ️ *Aviso Turno Libre:* Se liberó el turno del {date_str} ({apt.doctor_or_service}). No hay pacientes en lista de espera ni turnos futuros para adelantar. Queda disponible (o a la espera de que el paciente original confirme tarde)."
+                    f"👋 *Te aviso sobre un turno disponible*\n\n"
+                    f"Quedó libre el espacio del *{date_str}* ({apt.doctor_or_service}). "
+                    f"Por el momento no hay pacientes en lista de espera ni turnos próximos para adelantar, "
+                    f"así que te queda disponible en agenda por si querés asignarlo 🙌"
                 )
             return None
 
@@ -284,11 +281,10 @@ class AppointmentService:
             tpl_day_part, tpl_hour_part = date_str, "horario asignado"
 
         offer_text = (
-            f"🔔 *¡HUECO LIBERADO DE TURNO! (Exclusivo para vos)*\n\n"
-            f"Hola *{next_cand.patient_name}*, te escribimos de *{tenant.name}*.\n"
-            f"Se acaba de liberar un turno para el día *{date_str}* con *{apt.doctor_or_service}*.\n\n"
-            f"Como estás en lista de espera, tenés prioridad para tomarlo.\n"
-            f"⏱️ Tenés *{time_desc}* para confirmar antes de ofrecerlo al siguiente en fila."
+            f"Hola *{next_cand.patient_name}* 👋 Te escribimos de *{tenant.name}*.\n\n"
+            f"Se acaba de liberar un horario para el *{date_str}* con *{apt.doctor_or_service}*, "
+            f"y como estabas en nuestra lista de espera queríamos ofrecértelo primero.\n\n"
+            f"Si te sirve, confirmalo dentro de las próximas *{time_desc}* así te lo reservamos enseguida 🙌"
         )
         buttons = [
             {"id": f"claim_apt_{apt.id}_{next_cand.id}", "title": "TOMAR TURNO"},
@@ -520,20 +516,18 @@ class AppointmentService:
         # Se envía siempre que sea otro teléfono o si en pruebas se usó el mismo número con otro nombre.
         if was_cutoff_offer and original_patient_phone and (original_patient_phone != cand.patient_phone or original_patient_name != cand.patient_name):
             patient_notice = (
-                f"⚠️ *AVISO OFICIAL DE TURNO LIBERADO POR FALTA DE CONFIRMACIÓN*\n\n"
-                f"Hola *{original_patient_name}*, te informamos que al no haber recibido tu confirmación "
-                f"antes del horario límite (18:00 hs), tu turno de mañana *{date_str}* con *{apt.doctor_or_service}* "
-                f"ha sido *reasignado a un paciente en lista de espera*.\n\n"
-                f"❌ *Por favor NO concurras al consultorio mañana*, ya que el horario fue otorgado a otra persona.\n\n"
-                f"Si deseás solicitar un nuevo turno para otra fecha, respondé a este mensaje y te buscaremos lugar con gusto."
+                f"Hola *{original_patient_name}* 👋 Te escribimos desde *{apt.tenant.name}*.\n\n"
+                f"Como no recibimos tu confirmación antes de las 18:00 hs, tu turno de mañana *{date_str}* con *{apt.doctor_or_service}* "
+                f"fue *reasignado a un paciente en lista de espera*.\n\n"
+                f"*Por favor NO concurras al consultorio mañana*, ya que ese horario fue asignado a otra persona.\n\n"
+                f"Cuando quieras coordinar una nueva fecha, respondeme por acá y con gusto te buscamos otro horario 🙌"
             )
             await tenant_service.send_branded_notification(apt.tenant, original_patient_phone, patient_notice)
 
         # Success notification to new patient
         success_msg = (
-            f"🎉 *¡FELICITACIONES! TURNO ASIGNADO*\n\n"
-            f"Hola {cand.patient_name}, el turno del *{date_str}* con *{apt.doctor_or_service}* "
-            f"ha quedado confirmado a tu nombre en *{apt.tenant.name}*.\n\n"
+            f"¡Excelente, *{cand.patient_name}*! 🙌\n\n"
+            f"Tu turno del *{date_str}* con *{apt.doctor_or_service}* en *{apt.tenant.name}* ya quedó confirmado a tu nombre.\n\n"
             f"¡Te esperamos puntual!"
         )
         await tenant_service.send_branded_notification(apt.tenant, cand.patient_phone, success_msg, with_logo=True)
@@ -740,7 +734,10 @@ class AppointmentService:
         vacant_apt = db.query(Appointment).filter(Appointment.id == vacant_apt_id).first()
         if vacant_apt and vacant_apt.tenant and vacant_apt.tenant.owner_phone:
             v_date_str = format_appointment_datetime(vacant_apt.appointment_date)
-            decline_msg = f"ℹ️ *Adelanta-Turnos:* El paciente futuro prefirió mantener su fecha. El turno de mañana {v_date_str} queda libre para sobreturnos."
+            decline_msg = (
+                f"👋 Te aviso que el paciente al que le ofrecimos adelantar prefirió mantener su fecha original, "
+                f"así que el horario de mañana *{v_date_str}* sigue disponible en agenda por si querés darle un sobreturno."
+            )
             await whatsapp.send_owner_or_admin_alert(
                 to_phone=vacant_apt.tenant.owner_phone,
                 fallback_text=decline_msg,
@@ -961,7 +958,7 @@ class AppointmentService:
             if tenant.owner_phone:
                 await whatsapp.send_whatsapp_message(
                     tenant.owner_phone,
-                    f"✅ *¡Entendido!* Se mantuvieron los {len(all_pending)} turnos de mañana. Ninguno será ofrecido a la lista de espera a las 18 hs."
+                    f"¡Listo! Protegí los {len(all_pending)} turnos de mañana para que ninguno se libere a las 18:00 hs 👍"
                 )
             return all_pending[0] if all_pending else None
         else:
@@ -978,7 +975,7 @@ class AppointmentService:
             if tenant.owner_phone:
                 await whatsapp.send_whatsapp_message(
                     tenant.owner_phone,
-                    f"✅ *¡Turno conservado!*\nEl turno de *{target_apt.patient_name}* ({t_str}) queda marcado como MANTENIDO por secretaría. No será liberado a las 18 hs."
+                    f"¡Listo! Protegí el turno de *{target_apt.patient_name}* ({t_str}) para que no se libere a las 18:00 hs 👍"
                 )
             return target_apt
         return None
@@ -1094,12 +1091,14 @@ class AppointmentService:
         return {"tenants_processed": len(tenants), "appointments_cancelled": total_cancelled}
 
     @staticmethod
-    async def send_doctor_daily_closing_report(db: Session, tenant_id: int) -> bool:
+    async def send_doctor_daily_closing_report(
+        db: Session,
+        tenant_id: int,
+        skip_if_empty: bool = True
+    ) -> bool:
         """
         Generates and dispatches the 20:00 hs Daily Executive Closing Report directly to the doctor's phone.
-        Highlights:
-        - Today's activity (attended/booked, rescued gaps, cancellations)
-        - Tomorrow's agenda status (confirmed vs pending, active waitlist)
+        Skips sending when both today and tomorrow have 0 appointments (avoids noise on idle/demo clinics or holidays).
         """
         tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
         if not tenant or not tenant.owner_phone:
@@ -1132,6 +1131,10 @@ class AppointmentService:
         ).all()
 
         tomorrow_total = len(tomorrow_apts)
+        if skip_if_empty and total_today == 0 and tomorrow_total == 0:
+            logger.info(f"🌙 Skipping empty daily closing report for '{tenant.name}' (0 today, 0 tomorrow).")
+            return False
+
         tomorrow_confirmed = sum(1 for a in tomorrow_apts if a.status in ["confirmado", "rellenado_con_exito"])
         tomorrow_pending = sum(1 for a in tomorrow_apts if a.status in ["agendado", "recordatorio_48h", "recordatorio_24h", "en_oferta_lista_espera"])
 
@@ -1142,22 +1145,26 @@ class AppointmentService:
 
         today_tag = local_now.strftime("%d/%m")
         tomorrow_tag = (local_now + timedelta(days=1)).strftime("%d/%m")
-        doc_greeting = f"Dr./a {tenant.owner_name}" if tenant.owner_name else "Doctor/a"
+
+        raw_owner = (tenant.owner_name or "").strip()
+        if not raw_owner:
+            doc_greeting = "Doctor/a"
+        elif re.match(r'^(dr\.?|dra\.?|doctor|doctora|lic\.?)\b', raw_owner, re.IGNORECASE):
+            doc_greeting = raw_owner
+        else:
+            doc_greeting = f"Dr./a {raw_owner}"
 
         report_text = (
-            f"🌙 *REPORTE DE CIERRE DIARIO — {tenant.name.upper()}* 🏥\n\n"
-            f"¡Buenas noches, *{doc_greeting}*! Sofía te acerca el balance operativo de hoy ({today_tag}):\n\n"
-            f"📊 *ACTIVIDAD DE HOY ({today_tag}):*\n"
-            f"• 👥 *Pacientes en agenda:* {total_today}\n"
-            f"• 🛡️ *Huecos rescatados por Sofía:* {gaps_rescued}\n"
-            f"• ❌ *Cancelaciones gestionadas:* {cancelled_today}\n\n"
-            f"📅 *AGENDA PARA MAÑANA ({tomorrow_tag}):*\n"
-            f"• 📋 *Turnos programados:* {tomorrow_total}\n"
-            f"• ✅ *Confirmados:* {tomorrow_confirmed}\n"
-            f"• ⏳ *Pendientes de confirmación:* {tomorrow_pending}\n"
-            f"• 👥 *Lista de espera activa:* {waitlist_count} paciente(s)\n\n"
-            f"✨ *El piloto automático de Sofía continúa activo 24/7.*\n"
-            f"¡Que tengas un excelente descanso!"
+            f"🌙 *{tenant.name} · Cierre del día ({today_tag})*\n\n"
+            f"¡Buenas noches, *{doc_greeting}*! Te dejo un resumen breve de cómo cerró la jornada de hoy y cómo viene mañana:\n\n"
+            f"📊 *Hoy ({today_tag}):*\n"
+            f"• Turnos en agenda: *{total_today}*\n"
+            f"• Huecos recuperados: *{gaps_rescued}*\n"
+            f"• Cancelaciones: *{cancelled_today}*\n\n"
+            f"📅 *Mañana ({tomorrow_tag}):*\n"
+            f"• Turnos programados: *{tomorrow_total}* (*{tomorrow_confirmed}* confirmados · *{tomorrow_pending}* sin confirmar)\n"
+            f"• Lista de espera activa: *{waitlist_count}* paciente(s)\n\n"
+            f"Que tengas un excelente descanso 🙌"
         )
 
         await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=report_text)
