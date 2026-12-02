@@ -1968,46 +1968,59 @@ async def process_boss_message(
 
         if not subcmd or subcmd in ["ayuda", "help", "menu"]:
             help_msg = (
-                "🎭 *Comandos de Demostración en Vivo para Clientes:*\n\n"
-                "Activá el modo que necesites antes de entrar a tu reunión:\n"
-                "• `#demo enviar <teléfono> <nombre>` 🚀 (Dispara demo interactiva de Consultorio Avenida / Dra. Pesutto)\n"
-                "• `#demo consultorio` 🏥 (Médico / Odontológico)\n"
-                "• `#demo veterinaria` 🐾 (Veterinaria / Pet Shop)\n"
-                "• `#demo gym` 💪 (Gimnasio / Padel / Fitness)\n"
-                "• `#demo taller` 🚗 (Taller Mecánico / Lavadero)\n"
-                "• `#demo distribuidora` 📦 (Distribuidora / Mayorista)\n\n"
-                "💡 Para cancelar la demo y volver al modo agencia: `#demo reset`\n"
-                "💡 Para ver el estado actual: `#demo status`"
+                "🎭 *Comandos de Demostración en Vivo (Multi-Consultorio):*\n\n"
+                "• `#demo enviar <tel> <nombre>` 🚀 (Dispara demo Consultorio Avenida)\n"
+                "• `#demo enviar <tel> <nombre> | <Clínica> | <Doctor/a> | <Especialidad>` 🏥 (Crea demo aislada para cualquier consultorio)\n"
+                "• `#demo listar` 📋 (Ver todos los consultorios/demos y su estado)\n"
+                "• `#demo cerrar <slug>` 🔴 (Apaga una demo terminada y limpia sus avisos)\n"
+                "• `#demo activar <slug>` 🟢 (Reactiva un consultorio cerrado)\n\n"
+                "*Simulación rápida de rubros:*\n"
+                "• `#demo consultorio` · `#demo veterinaria` · `#demo gym` · `#demo taller` · `#demo distribuidora`\n"
+                "💡 Volver a agencia: `#demo reset` | Estado: `#demo status`"
             )
             return True, help_msg, "demo_help"
+        elif subcmd in ["listar", "lista", "consultorios", "demos"]:
+            from app.services.tenant_service import tenant_service
+            return True, tenant_service.list_clinic_demos(db), "clinic_demos_listed"
+        elif any(subcmd.startswith(prefix) for prefix in ["cerrar ", "apagar ", "pausar "]):
+            from app.services.tenant_service import tenant_service
+            target_slug = subcmd.split(None, 1)[1].strip()
+            res = tenant_service.close_clinic_demo(db, target_slug)
+            return True, res["message"], "clinic_demo_closed" if res["ok"] else "clinic_demo_not_found"
+        elif any(subcmd.startswith(prefix) for prefix in ["activar ", "reanudar "]):
+            from app.services.tenant_service import tenant_service
+            target_slug = subcmd.split(None, 1)[1].strip()
+            res = tenant_service.activate_clinic_demo(db, target_slug)
+            return True, res["message"], "clinic_demo_activated" if res["ok"] else "clinic_demo_not_found"
         elif any(subcmd.startswith(prefix) for prefix in ["enviar ", "mandar ", "disparar ", "avenida "]):
-            orig_parts = clean_text.split()
-            parts = subcmd.split()
-            if len(parts) >= 2:
-                phone_candidate = parts[1]
-                name_candidate = " ".join(orig_parts[2:]).strip() if len(orig_parts) > 2 else "Maxi"
-                digits_target = "".join(filter(str.isdigit, phone_candidate))
-                if len(digits_target) >= 8:
-                    from app.services.tenant_service import tenant_service
-                    res = await tenant_service.setup_consultorio_avenida_demo(
-                        db=db,
-                        target_phone=digits_target,
-                        contact_name=name_candidate
-                    )
-                    reply = (
-                        f"🚀 *¡DEMOSTRACIÓN ENVIADA CON ÉXITO!*\n\n"
-                        f"🏥 *Consultorio:* {res.get('clinic', 'Consultorio Avenida')}\n"
-                        f"👩‍⚕️ *Profesional:* {res.get('doctor', 'Dra. Gabriela Pesutto')}\n"
-                        f"👤 *Destinatario:* {res.get('patient_name', name_candidate)} (+{res.get('patient_phone')})\n"
-                        f"🗓 *Turno asignado:* {res.get('date_display', 'Mañana 10:30 hs')}\n\n"
-                        f"📲 *Estado:* {'✅ Recordatorio interactivo enviado a su WhatsApp' if res.get('sent') else '⚠️ Registrado y en cola'}\n\n"
-                        f"💡 _En cuanto presione un botón o responda por WhatsApp, te notificaré al instante en este chat._"
-                    )
-                    return True, reply, "consultorio_avenida_demo_dispatched"
-                else:
+            from app.services.tenant_service import tenant_service
+            parsed = tenant_service.parse_demo_dispatch_args(clean_text)
+            if not parsed.get("valid"):
+                if parsed.get("error") == "invalid_phone":
                     return True, "⚠️ Por favor indicá un número de teléfono válido (ej: `#demo enviar 549343XXXXXXX Carlos`).", "demo_invalid_phone"
-            else:
-                return True, "⚠️ Formato: `#demo enviar <teléfono> <nombre>` (ej: `#demo enviar 549343XXXXXXX Carlos`).", "demo_missing_args"
+                return True, "⚠️ Formato: `#demo enviar <teléfono> <nombre>` o `#demo enviar <tel> <nombre> | <Clínica> | <Doctor/a> | <Especialidad>`.", "demo_missing_args"
+
+            res = await tenant_service.setup_clinic_demo(
+                db=db,
+                target_phone=parsed["phone"],
+                contact_name=parsed["contact_name"],
+                clinic_name=parsed["clinic_name"],
+                doctor_name=parsed["doctor_name"],
+                specialty=parsed["specialty"],
+                appointment_hour=parsed["appointment_hour"],
+                slug=parsed["slug"],
+            )
+            reply = (
+                f"🚀 *¡DEMOSTRACIÓN ENVIADA CON ÉXITO!*\n\n"
+                f"🏥 *Consultorio:* {res.get('clinic')} (`{res.get('tenant_slug')}`)\n"
+                f"👩‍⚕️ *Profesional:* {res.get('doctor')} ({res.get('specialty')})\n"
+                f"👤 *Destinatario:* {res.get('patient_name')} (+{res.get('patient_phone')})\n"
+                f"🗓 *Turno asignado:* {res.get('date_display', 'Mañana 10:30 hs')}\n\n"
+                f"📲 *Estado:* {'✅ Recordatorio interactivo enviado a su WhatsApp' if res.get('sent') else '⚠️ Registrado y en cola'}\n\n"
+                f"💡 _Cuando termine esta demo, apagala con:_ `#demo cerrar {res.get('tenant_slug')}`"
+            )
+            action_name = "consultorio_avenida_demo_dispatched" if res.get("tenant_slug") == "consultorio_avenida" else "clinic_demo_dispatched"
+            return True, reply, action_name
         elif subcmd in ["reset", "stop", "salir", "apagar", "cancelar"] or lower_text in ["demo reset", "reset demo"]:
             reply = live_demo_service.reset_demo_mode()
             return True, reply, "demo_reset"

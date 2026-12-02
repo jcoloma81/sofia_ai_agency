@@ -1,6 +1,8 @@
 import json
 import logging
-from typing import Optional, Tuple, Dict, Any
+import re
+import unicodedata
+from typing import Optional, Tuple, Dict, Any, List
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 from app.models.tenant import Tenant, TenantSession, Appointment, MembershipPayment, WaitlistEntry
@@ -375,67 +377,157 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
         }
 
     @staticmethod
-    async def setup_consultorio_avenida_demo(
+    def slugify_clinic_name(clinic_name: str) -> str:
+        """Converts any clinic name into a clean, unique-friendly ASCII slug."""
+        normalized = unicodedata.normalize("NFKD", (clinic_name or "").strip())
+        ascii_only = normalized.encode("ascii", "ignore").decode("ascii").lower()
+        slug = re.sub(r"[^a-z0-9]+", "_", ascii_only).strip("_")
+        return slug or "consultorio_demo"
+
+    @staticmethod
+    def build_deep_link_keyword(slug: str) -> str:
+        """Builds a clean deep-link keyword from a slug (e.g. 'clinica_san_martin' -> 'Clinica_San_Martin')."""
+        return "_".join(part.capitalize() for part in slug.split("_") if part) or "Consultorio_Demo"
+
+    @staticmethod
+    def parse_demo_dispatch_args(clean_text: str) -> Dict[str, Any]:
+        """
+        Parses WhatsApp Boss Mode '#demo enviar ...' commands.
+        Supports:
+          - Classic:  #demo enviar 549343XXXXXXX Maxi
+          - Custom:   #demo enviar 549343XXXXXXX Carlos | Clínica San Martín | Dr. Juan Pérez | Odontología | 11:00
+        """
+        # Strip leading '#demo <verb>'
+        body = re.sub(r"^#?demo\s+(?:enviar|mandar|disparar|avenida)\s+", "", clean_text.strip(), flags=re.IGNORECASE).strip()
+        if not body:
+            return {"valid": False, "error": "missing_args"}
+
+        segments = [seg.strip() for seg in body.split("|")]
+        first_seg_parts = segments[0].split()
+        if not first_seg_parts:
+            return {"valid": False, "error": "missing_args"}
+
+        phone_digits = "".join(filter(str.isdigit, first_seg_parts[0]))
+        if len(phone_digits) < 8:
+            return {"valid": False, "error": "invalid_phone"}
+
+        contact_name = " ".join(first_seg_parts[1:]).strip() or "Maxi"
+
+        # Classic Consultorio Avenida default when no pipe customization is provided
+        if len(segments) == 1:
+            return {
+                "valid": True,
+                "phone": phone_digits,
+                "contact_name": contact_name,
+                "clinic_name": "Consultorio Avenida",
+                "doctor_name": "Dra. Gabriela Pesutto",
+                "specialty": "Médica Clínica (PAMI)",
+                "appointment_hour": "10:30",
+                "slug": "consultorio_avenida",
+            }
+
+        clinic_name = segments[1] or "Consultorio Demo"
+        doctor_name = segments[2] if len(segments) > 2 and segments[2] else "Dirección Médica"
+        specialty = segments[3] if len(segments) > 3 and segments[3] else "Atención Médica Integral"
+        appointment_hour = segments[4] if len(segments) > 4 and re.match(r"^\d{1,2}:\d{2}$", segments[4]) else "10:30"
+
+        return {
+            "valid": True,
+            "phone": phone_digits,
+            "contact_name": contact_name,
+            "clinic_name": clinic_name,
+            "doctor_name": doctor_name,
+            "specialty": specialty,
+            "appointment_hour": appointment_hour,
+            "slug": TenantService.slugify_clinic_name(clinic_name),
+        }
+
+    @staticmethod
+    async def setup_clinic_demo(
         db: Session,
         target_phone: str,
         contact_name: str = "Maxi",
+        clinic_name: str = "Consultorio Avenida",
         doctor_name: str = "Dra. Gabriela Pesutto",
         specialty: str = "Médica Clínica (PAMI)",
-        clinic_name: str = "Consultorio Avenida",
-        appointment_hour: str = "10:30"
+        appointment_hour: str = "10:30",
+        slug: Optional[str] = None,
+        obras_sociales: Optional[List[str]] = None,
+        owner_phone: Optional[str] = None,
+        include_waitlist: bool = True
     ) -> Dict[str, Any]:
         """
-        Sets up and dispatches an interactive live demo of Consultorio Avenida directly to target_phone:
-        1. Ensures the 'consultorio_avenida' tenant exists and is calibrated with PAMI & Dra. Gabriela Pesutto.
-        2. Binds target_phone to 'consultorio_avenida' session.
-        3. Cleans past test appointments for target_phone in this tenant.
-        4. Creates a 24h interactive appointment for tomorrow at appointment_hour hs.
-        5. Pre-registers backup waitlist candidate so gap-fill works if recipient reschedules.
-        6. Sends official Meta interactive reminder (recordatorio_turno_v2) with [SÍ, CONFIRMO] and [NO, REPROGRAMAR].
+        Generic Multi-Clinic Demo Launcher:
+        Creates or updates an isolated Tenant for ANY clinic/consultorio without
+        overwriting other demos, binds target_phone's session, creates tomorrow's
+        interactive appointment, and sends the official Meta reminder.
         """
         from app.services.boss_mode import normalize_argentine_phone
         from app.services.appointment_service import format_appointment_datetime
 
         clean_target = "".join(filter(str.isdigit, target_phone))
         norm_target = normalize_argentine_phone(clean_target)
-        boss_phone = "".join(filter(str.isdigit, str(settings.WHATSAPP_ALERT_PHONE or "5493434536447")))
+        raw_owner = owner_phone or str(settings.WHATSAPP_ALERT_PHONE or "5493434536447")
+        effective_owner = "".join(filter(str.isdigit, raw_owner))
 
-        # 1. Get or create Tenant
-        tenant = db.query(Tenant).filter(Tenant.slug == "consultorio_avenida").first()
+        clean_slug = (slug or TenantService.slugify_clinic_name(clinic_name)).lower().strip()
+        deep_link_kw = TenantService.build_deep_link_keyword(clean_slug)
+
+        # Ensure deep_link_keyword doesn't collide with a different tenant
+        kw_collision = db.query(Tenant).filter(
+            Tenant.deep_link_keyword == deep_link_kw,
+            Tenant.slug != clean_slug
+        ).first()
+        if kw_collision:
+            deep_link_kw = f"{deep_link_kw}_{clean_slug[-4:]}"
+
+        default_os = obras_sociales or [
+            "PAMI (Atención integral a jubilados y pensionados)",
+            "Iosper",
+            "OSECAC",
+            "Particular con reintegro",
+            "Obras Sociales principales y prepagas"
+        ]
+        has_pami = any("pami" in os_item.lower() for os_item in default_os) or "pami" in (specialty or "").lower()
+
         kb_data = {
             "clinica": clinic_name,
             "profesional": doctor_name,
             "especialidad": specialty,
-            "obras_sociales": [
-                "PAMI (Atención integral a jubilados y pensionados)",
-                "Iosper",
-                "OSECAC",
-                "Particular con reintegro",
-                "Obras Sociales principales y prepagas"
-            ],
-            "atencion_pami": "Sí, la Dra. Gabriela Pesutto atiende pacientes de PAMI. Se atiende con carnet de afiliado (digital o credencial plástica) y DNI vigente.",
+            "obras_sociales": default_os,
+            "atencion_pami": (
+                f"Sí, {doctor_name} atiende pacientes de PAMI. Se atiende con carnet de afiliado (digital o credencial plástica) y DNI vigente."
+                if has_pami
+                else f"Consultá por cobertura vigente en {clinic_name}. Atendemos con credencial de obra social y DNI."
+            ),
             "recetas_y_farmacia": (
                 "Para solicitar renovación de recetas crónicas o resolver recetas rebotadas en farmacia, "
-                "el afiliado puede pedirlo directamente por este WhatsApp indicando su Nombre, DNI/Afiliado, Obra Social y Medicamento. "
-                "Las recetas electrónicas de PAMI tienen vigencia de 30 días y pueden demorar hasta 24 hs hábiles en impactar en el sistema farmacéutico. "
-                "La Dra. Gabriela Pesutto las carga en el sistema oficial y le avisamos al paciente por este mismo WhatsApp apenas estén listas para retirar en la farmacia."
+                "el paciente puede pedirlo directamente por este WhatsApp indicando su Nombre, DNI/Afiliado, Obra Social y Medicamento. "
+                "Las recetas electrónicas pueden demorar hasta 24 hs hábiles en impactar en el sistema farmacéutico. "
+                f"{doctor_name} las carga en el sistema oficial y le avisamos al paciente por este mismo WhatsApp apenas estén listas para retirar en la farmacia."
             ),
             "horarios": "Lunes a Viernes de 8:30 a 12:30 hs y de 16:30 a 20:00 hs",
             "direccion": clinic_name,
             "modalidad_gestion": "Atención médica integral con gestión autónoma de turnos, recetas digitales y trámites de farmacia para evitar esperas y traslados innecesarios."
         }
+
+        branding = f"🏥 *{clinic_name.upper()}*\n_{doctor_name} · {specialty}_\n"
+
+        # 1. Get or create isolated Tenant
+        tenant = db.query(Tenant).filter(Tenant.slug == clean_slug).first()
         if not tenant:
             tenant = Tenant(
-                slug="consultorio_avenida",
+                slug=clean_slug,
                 name=clinic_name,
                 business_type="salud",
                 owner_name=doctor_name,
-                owner_phone=boss_phone,
-                branding_header=f"🏥 *{clinic_name.upper()}*\n_Dra. Gabriela Pesutto · Médica Clínica (PAMI)_\n",
-                deep_link_keyword="Consultorio_Avenida",
+                owner_phone=effective_owner,
+                branding_header=branding,
+                deep_link_keyword=deep_link_kw,
                 modules_enabled=json.dumps(["turnos_rellena_huecos", "recordatorios", "recetas_digitales", "faq"]),
                 knowledge_base=json.dumps(kb_data, ensure_ascii=False),
-                active=True
+                active=True,
+                is_paused=False
             )
             db.add(tenant)
             db.commit()
@@ -443,18 +535,19 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
         else:
             tenant.name = clinic_name
             tenant.owner_name = doctor_name
-            tenant.owner_phone = boss_phone
-            tenant.branding_header = f"🏥 *{clinic_name.upper()}*\n_Dra. Gabriela Pesutto · Médica Clínica (PAMI)_\n"
-            tenant.deep_link_keyword = "Consultorio_Avenida"
+            tenant.owner_phone = effective_owner
+            tenant.branding_header = branding
+            tenant.deep_link_keyword = deep_link_kw
             tenant.modules_enabled = json.dumps(["turnos_rellena_huecos", "recordatorios", "recetas_digitales", "faq"])
             tenant.knowledge_base = json.dumps(kb_data, ensure_ascii=False)
             tenant.active = True
+            tenant.is_paused = False
             db.commit()
             db.refresh(tenant)
 
-        # 2. Bind active session for target phone and boss phone
+        # 2. Bind active session for target phone and secretary phone
         TenantService.set_active_session(db, norm_target, tenant.slug)
-        TenantService.set_active_session(db, boss_phone, tenant.slug)
+        TenantService.set_active_session(db, effective_owner, tenant.slug)
 
         # 3. Clean past test appointments for this target phone in this tenant
         db.query(Appointment).filter(
@@ -463,7 +556,7 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
         ).delete()
         db.commit()
 
-        # 4. Calculate appointment date for tomorrow at appointment_hour (e.g. 10:30 hs local time = UTC -3)
+        # 4. Calculate appointment date for tomorrow at appointment_hour (local UTC-3)
         now_dt = utc_now()
         local_now = now_dt - timedelta(hours=3)
         tom_local = local_now + timedelta(days=1)
@@ -490,28 +583,32 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
         db.commit()
         db.refresh(new_apt)
 
-        # 5. Pre-register backup waitlist candidate (Laura Benítez / boss phone) for gap fill demo
-        existing_wl = db.query(WaitlistEntry).filter(
-            WaitlistEntry.tenant_id == tenant.id,
-            WaitlistEntry.patient_phone == boss_phone
-        ).first()
-        if not existing_wl:
-            wl = WaitlistEntry(
-                tenant_id=tenant.id,
-                patient_name="Laura Benítez (PAMI)",
-                patient_phone=boss_phone,
-                doctor_or_service=f"{doctor_name} ({specialty})",
-                preferred_time_range="Mañana después de las 10:00 hs",
-                status="activa"
-            )
-            db.add(wl)
-            db.commit()
-        else:
-            existing_wl.status = "activa"
-            existing_wl.offered_appointment_id = None
-            db.commit()
+        # 5. Optional backup waitlist candidate so gap-fill cascade works during live demos
+        if include_waitlist:
+            waitlist_label = "Laura Benítez (PAMI)" if has_pami else "Laura Benítez (Lista de Espera)"
+            existing_wl = db.query(WaitlistEntry).filter(
+                WaitlistEntry.tenant_id == tenant.id,
+                WaitlistEntry.patient_phone == effective_owner
+            ).first()
+            if not existing_wl:
+                wl = WaitlistEntry(
+                    tenant_id=tenant.id,
+                    patient_name=waitlist_label,
+                    patient_phone=effective_owner,
+                    doctor_or_service=f"{doctor_name} ({specialty})",
+                    preferred_time_range="Mañana después de las 10:00 hs",
+                    status="activa"
+                )
+                db.add(wl)
+                db.commit()
+            else:
+                existing_wl.patient_name = waitlist_label
+                existing_wl.doctor_or_service = f"{doctor_name} ({specialty})"
+                existing_wl.status = "activa"
+                existing_wl.offered_appointment_id = None
+                db.commit()
 
-        # 6. Format and send interactive reminder
+        # 6. Format and send interactive reminder (with natural article for Dr./Dra.)
         date_str = format_appointment_datetime(new_apt.appointment_date)
         full_day_str = format_appointment_datetime(new_apt.appointment_date, include_day_name=True)
         if " a las " in full_day_str:
@@ -520,9 +617,17 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
         else:
             tpl_day_part, tpl_hour_part = date_str, appointment_hour
 
+        doc_lower = (doctor_name or "").strip().lower()
+        if doc_lower.startswith("dra"):
+            doctor_phrase = f"con la *{doctor_name}*"
+        elif doc_lower.startswith("dr"):
+            doctor_phrase = f"con el *{doctor_name}*"
+        else:
+            doctor_phrase = f"con *{doctor_name}*"
+
         body_text = (
             f"Hola *{contact_name}*! Te recordamos que *MAÑANA* es tu turno "
-            f"el día *{date_str}* con la *{doctor_name}* ({specialty}) en *{clinic_name}*.\n\n"
+            f"el día *{date_str}* {doctor_phrase} ({specialty}) en *{clinic_name}*.\n\n"
             f"⏰ Por favor confirmá tu asistencia antes de las *18:00 hs de hoy* para conservar tu lugar en agenda."
         )
         buttons = [
@@ -551,12 +656,156 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
             "sent": sent,
             "tenant_id": tenant.id,
             "tenant_slug": tenant.slug,
+            "deep_link_keyword": tenant.deep_link_keyword,
             "appointment_id": new_apt.id,
             "patient_name": contact_name,
             "patient_phone": norm_target,
             "doctor": doctor_name,
+            "specialty": specialty,
             "clinic": clinic_name,
             "date_display": date_str
+        }
+
+    @staticmethod
+    async def setup_consultorio_avenida_demo(
+        db: Session,
+        target_phone: str,
+        contact_name: str = "Maxi",
+        doctor_name: str = "Dra. Gabriela Pesutto",
+        specialty: str = "Médica Clínica (PAMI)",
+        clinic_name: str = "Consultorio Avenida",
+        appointment_hour: str = "10:30"
+    ) -> Dict[str, Any]:
+        """Backwards-compatible shortcut for Consultorio Avenida demo."""
+        return await TenantService.setup_clinic_demo(
+            db=db,
+            target_phone=target_phone,
+            contact_name=contact_name,
+            clinic_name=clinic_name,
+            doctor_name=doctor_name,
+            specialty=specialty,
+            appointment_hour=appointment_hour,
+            slug="consultorio_avenida",
+            include_waitlist=True
+        )
+
+    @staticmethod
+    def _find_tenant_any_state(db: Session, slug_or_query: str) -> Optional[Tenant]:
+        q = (slug_or_query or "").strip()
+        if not q:
+            return None
+        clean_slug = TenantService.slugify_clinic_name(q)
+        return db.query(Tenant).filter(
+            (Tenant.slug == q.lower())
+            | (Tenant.slug == clean_slug)
+            | (Tenant.deep_link_keyword.ilike(q))
+        ).first()
+
+    @staticmethod
+    def list_clinic_demos(db: Session) -> str:
+        """Returns a concise WhatsApp summary of all health clinics/demos (active & closed)."""
+        clinics = (
+            db.query(Tenant)
+            .filter(Tenant.business_type == "salud")
+            .order_by(Tenant.active.desc(), Tenant.updated_at.desc())
+            .all()
+        )
+        if not clinics:
+            return "🏥 Todavía no hay consultorios registrados en la base."
+
+        lines = ["🏥 *CONSULTORIOS Y DEMOS REGISTRADOS*\n"]
+        for t in clinics:
+            if t.active and not getattr(t, "is_paused", False):
+                badge = "🟢 ACTIVO"
+            elif t.active and getattr(t, "is_paused", False):
+                badge = "⏸️ PAUSADO"
+            else:
+                badge = "🔴 CERRADO"
+
+            active_apts = db.query(Appointment).filter(
+                Appointment.tenant_id == t.id,
+                Appointment.status.in_(["agendado", "recordatorio_48h", "recordatorio_24h", "confirmado"])
+            ).count()
+
+            lines.append(
+                f"{badge} *{t.name}*\n"
+                f"   • Slug: `{t.slug}` | Turnos activos: {active_apts}\n"
+                f"   • Prof.: {t.owner_name or 'N/D'} | Sec.: `+{t.owner_phone}`"
+            )
+
+        lines.append(
+            "\n💡 *Comandos rápidos:*\n"
+            "• `#demo cerrar <slug>` → apaga una demo y limpia sus avisos\n"
+            "• `#demo activar <slug>` → vuelve a activar un consultorio\n"
+            "• `#demo enviar <tel> <nombre> | <Clínica> | <Doctor> | <Especialidad>`"
+        )
+        return "\n".join(lines)
+
+    @staticmethod
+    def close_clinic_demo(db: Session, slug_or_query: str) -> Dict[str, Any]:
+        """
+        Cleanly shuts down a finished clinic demo so crons never fire again:
+        - Sets active=False and is_paused=True.
+        - Removes demo test appointments and demo waitlist entries.
+        - Clears TenantSession bindings pointing to this slug.
+        """
+        tenant = TenantService._find_tenant_any_state(db, slug_or_query)
+        if not tenant:
+            return {
+                "ok": False,
+                "message": f"⚠️ No encontré ningún consultorio con slug `{slug_or_query}`. Usá `#demo listar` para ver los disponibles."
+            }
+
+        tenant.active = False
+        tenant.is_paused = True
+
+        cleaned_apts = db.query(Appointment).filter(
+            Appointment.tenant_id == tenant.id,
+            Appointment.notes.ilike("%demo%")
+        ).delete(synchronize_session=False)
+
+        cleaned_wl = db.query(WaitlistEntry).filter(
+            WaitlistEntry.tenant_id == tenant.id,
+            WaitlistEntry.patient_phone == tenant.owner_phone
+        ).delete(synchronize_session=False)
+
+        db.query(TenantSession).filter(
+            TenantSession.tenant_slug == tenant.slug
+        ).delete(synchronize_session=False)
+
+        db.commit()
+        return {
+            "ok": True,
+            "slug": tenant.slug,
+            "name": tenant.name,
+            "cleaned_appointments": cleaned_apts,
+            "cleaned_waitlist": cleaned_wl,
+            "message": (
+                f"🔴 *Demo cerrada y silenciada:* *{tenant.name}* (`{tenant.slug}`)\n"
+                f"• Estado: desactivada (los crons ya no enviarán avisos).\n"
+                f"• Limpieza: {cleaned_apts} turno(s) demo y {cleaned_wl} espera(s) limpiados.\n\n"
+                f"💡 Si el consultorio retoma contacto, la reactivás con `#demo activar {tenant.slug}`."
+            )
+        }
+
+    @staticmethod
+    def activate_clinic_demo(db: Session, slug_or_query: str) -> Dict[str, Any]:
+        """Reactivates a previously closed or paused clinic/demo."""
+        tenant = TenantService._find_tenant_any_state(db, slug_or_query)
+        if not tenant:
+            return {
+                "ok": False,
+                "message": f"⚠️ No encontré ningún consultorio con slug `{slug_or_query}`. Usá `#demo listar` para ver los disponibles."
+            }
+
+        tenant.active = True
+        tenant.is_paused = False
+        db.commit()
+        return {
+            "ok": True,
+            "slug": tenant.slug,
+            "name": tenant.name,
+            "message": f"🟢 *Consultorio reactivado:* *{tenant.name}* (`{tenant.slug}`) vuelve a estar operativo."
         }
 
 tenant_service = TenantService()
