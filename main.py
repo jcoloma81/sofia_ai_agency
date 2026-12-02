@@ -42,12 +42,18 @@ async def appointment_cron_worker():
     """
     Autonomous 24/7 background worker running on Render.
     Every 30 minutes, it:
-    1. Runs scan_and_send_appointment_reminders (handles 48h & 24h dual-stage reminders, waitlist timeouts).
-    2. Runs secretary shield and cutoff cancellations at appropriate local times.
+    1. Runs scan_and_send_appointment_reminders (handles 24h reminders & waitlist timeouts) from 08:00 to 20:59 hs Argentina.
+    2. Runs secretary pre-cutoff shield once between 17:30 and 17:59 hs.
+    3. Runs the 18:00 hs cutoff once between 18:00 and 18:35 hs (NEVER late at night at 21:00+).
+    4. Runs daily closing report once between 20:00 and 20:30 hs (skipped automatically for empty clinics).
     """
     logger.info("⏰ Appointment cron background worker initialized.")
     # Small initial wait to allow server startup and DB initialization
     await asyncio.sleep(20)
+
+    last_pre_cutoff_day = None
+    last_cutoff_day = None
+    last_closing_report_day = None
 
     while True:
         try:
@@ -57,27 +63,33 @@ async def appointment_cron_worker():
             db = SessionLocal()
             try:
                 # Evaluated based on Argentina local time (UTC-3)
+                from datetime import timedelta
                 now_utc = datetime.now(timezone.utc)
-                local_hour = (now_utc.hour - 3) % 24
-                local_minute = now_utc.minute
+                local_dt = now_utc - timedelta(hours=3)
+                local_hour = local_dt.hour
+                local_minute = local_dt.minute
+                local_day_key = local_dt.strftime("%Y-%m-%d")
 
-                # 1. Dual-stage reminders & waitlist timeout sweeper (08:00 to 21:59 hs Argentina; stops at 22:00 hs)
-                if 8 <= local_hour <= 21:
+                # 1. Reminders & waitlist timeout sweeper (08:00 to 20:59 hs Argentina; stops at 21:00 hs)
+                if 8 <= local_hour <= 20:
                     results = await AppointmentService.scan_and_send_appointment_reminders(db)
                     if results.get("reminders_48h") or results.get("reminders_24h") or results.get("timeouts_processed"):
                         logger.info(f"⏰ Cron Reminders Dispatched: {results}")
 
-                # 2. Secretary pre-cutoff shield window: 17:30 - 17:59
-                if local_hour == 17 and 30 <= local_minute <= 59:
+                # 2. Secretary pre-cutoff shield window: 17:30 - 17:59 (once per day)
+                if local_hour == 17 and 30 <= local_minute <= 59 and last_pre_cutoff_day != local_day_key:
                     await AppointmentService.broadcast_secretary_pre_cutoff_reports(db)
+                    last_pre_cutoff_day = local_day_key
 
-                # 3. Cutoff waitlist cascade window: 18:00 to 21:59 hs (stops sending new offers at 22:00 hs)
-                if 18 <= local_hour <= 21:
+                # 3. Cutoff waitlist cascade window: strictly 18:00 - 18:35 (once per day, never at 21hs+)
+                if local_hour == 18 and 0 <= local_minute <= 35 and last_cutoff_day != local_day_key:
                     await AppointmentService.execute_all_cutoff_auto_cancellations(db)
+                    last_cutoff_day = local_day_key
 
-                # 4. Daily doctor executive closing report: 20:00 - 20:30 hs
-                if local_hour == 20 and 0 <= local_minute <= 30:
+                # 4. Daily doctor executive closing report: 20:00 - 20:30 hs (once per day)
+                if local_hour == 20 and 0 <= local_minute <= 30 and last_closing_report_day != local_day_key:
                     await AppointmentService.broadcast_daily_doctor_closing_reports(db)
+                    last_closing_report_day = local_day_key
 
             except Exception as e:
                 logger.error(f"Error executing appointment cron check: {e}")
