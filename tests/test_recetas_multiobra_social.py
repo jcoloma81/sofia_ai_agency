@@ -77,13 +77,16 @@ async def test_patient_requests_pami_prescription():
         assert pr.affiliate_number == "1502456789"
         assert "Losartán 50mg" in pr.medications
 
-        # Verify secretary was alerted
-        assert mock_send_wa.called
+        # Default mode is quiet/batch: prescription is saved for 'recetas' without spamming secretary 1-by-1
         all_calls_text = [
             call.kwargs.get("text", "") or (call.args[1] if len(call.args) > 1 else "")
             for call in mock_send_wa.call_args_list
         ]
-        assert any("NUEVO PEDIDO DE RECETA DIGITAL" in txt for txt in all_calls_text)
+        assert not any("INTERACCIÓN EN VIVO" in txt for txt in all_calls_text)
+        if tenant_service.get_notification_prefs(tenant).get("alertar_recetas", False):
+            assert any("NUEVO PEDIDO DE RECETA DIGITAL" in txt for txt in all_calls_text)
+        else:
+            assert not any("NUEVO PEDIDO DE RECETA DIGITAL" in txt for txt in all_calls_text)
 
 @pytest.mark.asyncio
 async def test_secretary_query_and_batch_complete_prescriptions():

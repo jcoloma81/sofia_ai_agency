@@ -151,12 +151,19 @@ class AppointmentService:
         # Send confirmation acknowledgment to patient
         if apt.tenant:
             date_str = format_appointment_datetime(apt.appointment_date)
+            notif_prefs = tenant_service.get_notification_prefs(apt.tenant)
+            alert_normal_confirm = notif_prefs.get("alertar_confirmaciones", False)
             is_demo = (apt.tenant.slug == "consultorio_avenida" or "demo" in (apt.notes or "").lower())
             if is_demo:
+                demo_footer = (
+                    "_(Demo en vivo: en este mismo instante secretaría ya recibió tu confirmación automáticamente, sin llamados)._"
+                    if (alert_normal_confirm or was_saved_from_cutoff)
+                    else "_(Demo en vivo: tu confirmación ya quedó registrada en el tablero de secretaría automáticamente, sin llamados ni ruido en el chat)._"
+                )
                 msg = (
                     f"¡Perfecto, *{apt.patient_name}*! 🙌 Tu turno del *{date_str}* con *{apt.doctor_or_service}* ya quedó confirmado.\n\n"
                     f"Te esperamos puntual. Recordá traer tu credencial y DNI.\n\n"
-                    f"_(Demo en vivo: en este mismo instante secretaría ya recibió tu confirmación automáticamente, sin llamados)._"
+                    f"{demo_footer}"
                 )
             else:
                 msg = (
@@ -165,8 +172,11 @@ class AppointmentService:
                 )
             await tenant_service.send_branded_notification(apt.tenant, apt.patient_phone, msg)
 
-            # Notificación inmediata a Secretaría (Celular del Dueño / Administración)
-            if apt.tenant.owner_phone:
+            # Notificación a Secretaría:
+            # - Rescate post-corte (was_saved_from_cutoff): SIEMPRE inmediato (cambia lista de espera).
+            # - Confirmación normal: solo inmediato si la clínica activó 'alertas inmediatas';
+            #   en modo silencioso (default) se consolida limpiamente en 'reporte'.
+            if apt.tenant.owner_phone and (was_saved_from_cutoff or alert_normal_confirm):
                 if was_saved_from_cutoff:
                     sec_text = (
                         f"🎯 *¡Turno confirmado a último momento!*\n\n"
@@ -192,6 +202,8 @@ class AppointmentService:
                     details_summary=f"Turno {date_str} confirmado por paciente.",
                     owner_email=apt.tenant.owner_email
                 )
+            elif apt.tenant.owner_phone:
+                logger.info(f"🔕 Quiet mode: Normal confirmation for '{apt.patient_name}' (apt #{apt.id}) saved silently for consolidated 'reporte'.")
         return True
 
     @staticmethod
@@ -860,12 +872,19 @@ class AppointmentService:
         }
 
     @staticmethod
-    async def send_secretary_pre_cutoff_report(db: Session, tenant_id: int) -> bool:
+    async def send_secretary_pre_cutoff_report(db: Session, tenant_id: int, is_manual: bool = False) -> bool:
         """
-        ESCUDO PARA LA SECRETARIA (17:30 HS):
-        Sends an executive summary of tomorrow's unconfirmed appointments to the clinic secretary.
-        Gives the staff full authority to 'hold' friendly patients before auto-cutoff at 18:00 hs.
+        TABLERO EJECUTIVO DE SECRETARÍA (17:30 HS o a pedido con 'reporte' / 'agenda'):
+        Sends a single clean, noise-free schedule board for tomorrow grouped by status:
+        - ✅ Confirmados
+        - 🔄 Reasignados (huecos cubiertos por lista de espera)
+        - ⏳ Sin confirmar (con escudo 'mantener a [Nombre]' antes del corte de las 18:00 hs)
+        - ❌ Cancelados / Libres (si quedó alguno sin cubrir)
+        - 💊 Contador de recetas pendientes (si hay)
+        When requested manually (is_manual=True), ALWAYS replies even if all confirmed or empty.
         """
+        from app.models.tenant import PrescriptionRequest
+
         tenant = db.query(Tenant).filter(Tenant.id == tenant_id).first()
         if not tenant or not tenant.owner_phone:
             return False
@@ -876,53 +895,119 @@ class AppointmentService:
         start_tomorrow = (local_now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         end_tomorrow = (local_now + timedelta(days=1)).replace(hour=23, minute=59, second=59, microsecond=0) + timedelta(hours=3)
 
-        candidates = db.query(Appointment).filter(
+        all_tomorrow = db.query(Appointment).filter(
             Appointment.tenant_id == tenant.id,
-            Appointment.status.in_(["agendado", "recordatorio_48h", "recordatorio_24h"]),
             Appointment.appointment_date >= start_tomorrow,
             Appointment.appointment_date <= end_tomorrow
         ).order_by(Appointment.appointment_date.asc()).all()
 
-        unconfirmed = []
-        for apt in candidates:
-            anticipation_hours = _get_booking_anticipation_hours(apt)
-            if apt.status == "agendado" and anticipation_hours is not None and anticipation_hours < 36.0:
-                apt.status = "confirmado"
-                apt.confirmation_received_at = now
-                db.commit()
-                continue
-            unconfirmed.append(apt)
+        pending_rx_count = db.query(PrescriptionRequest).filter(
+            PrescriptionRequest.tenant_id == tenant.id,
+            PrescriptionRequest.status == "pendiente"
+        ).count()
 
-        if not unconfirmed:
-            logger.info(f"✅ All appointments for tomorrow in '{tenant.name}' are confirmed! No secretary alert needed.")
+        confirmed = []
+        reassigned = []
+        unconfirmed = []
+        cancelled = []
+
+        for apt in all_tomorrow:
+            if apt.status == "agendado":
+                anticipation_hours = _get_booking_anticipation_hours(apt)
+                if anticipation_hours is not None and anticipation_hours < 36.0:
+                    apt.status = "confirmado"
+                    apt.confirmation_received_at = now
+                    db.commit()
+
+            if apt.status == "confirmado":
+                confirmed.append(apt)
+            elif apt.status == "rellenado_con_exito":
+                reassigned.append(apt)
+            elif apt.status in ("agendado", "recordatorio_48h", "recordatorio_24h", "en_oferta_lista_espera"):
+                unconfirmed.append(apt)
+            elif apt.status in ("cancelado", "cancelado_por_imprevisto"):
+                cancelled.append(apt)
+
+        if not all_tomorrow:
+            if not is_manual:
+                logger.info(f"ℹ️ No appointments scheduled for tomorrow in '{tenant.name}'. Skipping auto report.")
+                return False
+            empty_msg = f"📋 *{tenant.name} · Agenda de Mañana*\n\nNo hay turnos registrados para mañana."
+            if pending_rx_count > 0:
+                empty_msg += f"\n\n💊 *Recetas pendientes:* {pending_rx_count} solicitud(es) _(escribí *recetas* para ver el detalle)_"
+            await whatsapp.send_whatsapp_message(tenant.owner_phone, empty_msg)
             return True
 
-        lines = []
-        for i, apt in enumerate(unconfirmed, 1):
-            t_str = format_appointment_datetime(apt.appointment_date)
-            lines.append(f"{i}. 👤 *{apt.patient_name}* — {t_str} ({apt.doctor_or_service}) [ID: {apt.id}]")
+        summary_parts = [f"✅ {len(confirmed)} confirmados"]
+        if reassigned:
+            summary_parts.append(f"🔄 {len(reassigned)} reasignados")
+        summary_parts.append(f"⏳ {len(unconfirmed)} sin confirmar")
+        if cancelled:
+            summary_parts.append(f"❌ {len(cancelled)} libres")
 
-        list_text = "\n".join(lines)
-        report_msg = (
-            f"📋 *{tenant.name} · Turnos de Mañana*\n\n"
-            f"¡Hola! Te paso el resumen de los turnos de mañana que todavía no confirmaron:\n\n"
-            f"{list_text}\n\n"
-            f"👉 *¿Qué querés hacer?*\n"
-            f"• Si sabés que vienen o querés protegerlos, respondeme simplemente: *«mantener a [Nombre]»* o *«mantener todos»*.\n"
-            f"• Si no me respondés nada, *a las 18:00 hs* contacto a la lista de espera para cubrir el espacio y que la doctora no pierda la consulta 🙌"
+        sections = [
+            f"📋 *{tenant.name} · Agenda de Mañana*\n" + " | ".join(summary_parts)
+        ]
+
+        if confirmed:
+            c_lines = ["\n✅ *CONFIRMADOS:*"]
+            for apt in confirmed:
+                t_str = format_appointment_datetime(apt.appointment_date)
+                c_lines.append(f"• {t_str} — *{apt.patient_name}* ({apt.doctor_or_service})")
+            sections.append("\n".join(c_lines))
+
+        if reassigned:
+            r_lines = ["\n🔄 *REASIGNADOS (Lista de Espera):*"]
+            for apt in reassigned:
+                t_str = format_appointment_datetime(apt.appointment_date)
+                r_lines.append(f"• {t_str} — *{apt.patient_name}* ({apt.doctor_or_service})")
+            sections.append("\n".join(r_lines))
+
+        if unconfirmed:
+            u_lines = ["\n⏳ *SIN CONFIRMAR:*"]
+            for i, apt in enumerate(unconfirmed, 1):
+                t_str = format_appointment_datetime(apt.appointment_date)
+                u_lines.append(f"{i}. {t_str} — *{apt.patient_name}* ({apt.doctor_or_service}) [ID: {apt.id}]")
+            u_lines.append(
+                "\n👉 *¿Qué querés hacer?*\n"
+                "• Si sabés que vienen, respondé: *«mantener a [Nombre]»* o *«mantener todos»*.\n"
+                "• Si no respondés, *a las 18:00 hs* contacto a la lista de espera para cubrir los espacios libres 🙌"
+            )
+            sections.append("\n".join(u_lines))
+        else:
+            sections.append("\n🎉 *¡Agenda 100% confirmada!* Todos los turnos de mañana están cubiertos.")
+
+        if cancelled:
+            x_lines = ["\n❌ *CANCELADOS / HUECOS LIBRES:*"]
+            for apt in cancelled:
+                t_str = format_appointment_datetime(apt.appointment_date)
+                x_lines.append(f"• {t_str} — _{apt.patient_name}_ ({apt.doctor_or_service})")
+            sections.append("\n".join(x_lines))
+
+        if pending_rx_count > 0:
+            sections.append(
+                f"\n💊 *Recetas pendientes:* {pending_rx_count} solicitud(es) _(escribí *recetas* para verlas y avisar en bloque)_"
+            )
+
+        report_msg = "\n".join(sections)
+        evt_type = "Agenda de mañana confirmada" if not unconfirmed else "Turnos pendientes de confirmación"
+        details_sum = (
+            f"Agenda de mañana: {len(confirmed)} confirmados, {len(reassigned)} reasignados, {len(unconfirmed)} sin confirmar."
         )
 
-        names_summary = ", ".join([f"{a.patient_name} ({format_appointment_datetime(a.appointment_date)})" for a in unconfirmed])
         await whatsapp.send_owner_or_admin_alert(
             to_phone=tenant.owner_phone,
             fallback_text=report_msg,
             business_name=tenant.name,
-            event_type="Turnos pendientes de confirmación",
+            event_type=evt_type,
             client_title="Secretaría",
-            details_summary=f"Faltan confirmar {len(unconfirmed)} turnos para mañana. Podés responder 'mantener a [Nombre]' si vienen.",
+            details_summary=details_sum,
             owner_email=tenant.owner_email
         )
-        logger.info(f"🛡️ Escudo Secretaria: Report sent to {tenant.owner_phone} for '{tenant.name}' ({len(unconfirmed)} unconfirmed).")
+        logger.info(
+            f"🛡️ Tablero Secretaria sent to {tenant.owner_phone} for '{tenant.name}' "
+            f"(confirmed={len(confirmed)}, reassigned={len(reassigned)}, unconfirmed={len(unconfirmed)}, manual={is_manual})."
+        )
         return True
 
     @staticmethod

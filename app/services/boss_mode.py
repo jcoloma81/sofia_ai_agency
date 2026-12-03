@@ -2014,7 +2014,7 @@ async def process_boss_message(
                 f"🚀 *¡DEMOSTRACIÓN ENVIADA CON ÉXITO!*\n\n"
                 f"🏥 *Consultorio:* {res.get('clinic')} (`{res.get('tenant_slug')}`)\n"
                 f"👩‍⚕️ *Profesional:* {res.get('doctor')} ({res.get('specialty')})\n"
-                f"👤 *Destinatario:* {res.get('patient_name')} (+{res.get('patient_phone')})\n"
+                f"👤 *Paciente demo:* {res.get('patient_name')} (+{res.get('patient_phone')})\n"
                 f"🗓 *Turno asignado:* {res.get('date_display', 'Mañana 10:30 hs')}\n\n"
                 f"📲 *Estado:* {'✅ Recordatorio interactivo enviado a su WhatsApp' if res.get('sent') else '⚠️ Registrado y en cola'}\n\n"
                 f"💡 _Cuando termine esta demo, apagala con:_ `#demo cerrar {res.get('tenant_slug')}`"

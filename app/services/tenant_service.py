@@ -415,6 +415,8 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
 
         # Classic Consultorio Avenida default when no pipe customization is provided
         if len(segments) == 1:
+            if contact_name.lower() in {"consultorio avenida", "consultorio", "avenida"}:
+                contact_name = "Jorge Cáceres"
             return {
                 "valid": True,
                 "phone": phone_digits,
@@ -533,6 +535,18 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
             db.commit()
             db.refresh(tenant)
         else:
+            # Preserve existing notification prefs & learned RAG rules if already present
+            try:
+                existing_kb = json.loads(tenant.knowledge_base) if tenant.knowledge_base else {}
+                if isinstance(existing_kb, dict):
+                    if "notificaciones_secretaria" in existing_kb:
+                        kb_data["notificaciones_secretaria"] = existing_kb["notificaciones_secretaria"]
+                    if "learned_faqs" in existing_kb:
+                        kb_data["learned_faqs"] = existing_kb["learned_faqs"]
+                    if "reglas_aprendidas" in existing_kb:
+                        kb_data["reglas_aprendidas"] = existing_kb["reglas_aprendidas"]
+            except Exception:
+                pass
             tenant.name = clinic_name
             tenant.owner_name = doctor_name
             tenant.owner_phone = effective_owner
@@ -787,6 +801,82 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
                 f"💡 Si el consultorio retoma contacto, la reactivás con `#demo activar {tenant.slug}`."
             )
         }
+
+    @staticmethod
+    def get_notification_prefs(tenant: Optional[Tenant]) -> Dict[str, Any]:
+        """
+        Returns secretary notification preferences stored inside tenant.knowledge_base
+        (no DB migration needed). Defaults to Quiet / Batch Executive Mode:
+        - Normal confirmations ('SÍ, CONFIRMO') and new prescriptions accumulate silently
+          for consolidated boards ('reporte' and 'recetas').
+        - Live chat mirroring ('INTERACCIÓN EN VIVO') is disabled for secretaries.
+        - Urgent events (RAG questions, cancellations, waitlist reassignments, post-cutoff rescues)
+          ALWAYS notify immediately regardless of mode.
+        """
+        defaults = {
+            "modo": "silencioso",
+            "alertar_confirmaciones": False,
+            "alertar_recetas": False,
+            "espejo_vivo": False,
+        }
+        if not tenant or not tenant.knowledge_base:
+            return defaults
+        try:
+            kb = json.loads(tenant.knowledge_base)
+            if isinstance(kb, dict) and isinstance(kb.get("notificaciones_secretaria"), dict):
+                saved = kb["notificaciones_secretaria"]
+                merged = dict(defaults)
+                merged.update({
+                    k: saved[k]
+                    for k in defaults.keys()
+                    if k in saved
+                })
+                return merged
+        except Exception:
+            pass
+        return defaults
+
+    @staticmethod
+    def set_notification_prefs(
+        db: Session,
+        tenant: Tenant,
+        mode: Optional[str] = None,
+        alertar_confirmaciones: Optional[bool] = None,
+        alertar_recetas: Optional[bool] = None,
+        espejo_vivo: Optional[bool] = None,
+    ) -> Dict[str, Any]:
+        """Updates and persists secretary notification preferences in tenant.knowledge_base."""
+        prefs = TenantService.get_notification_prefs(tenant)
+        if mode == "silencioso":
+            prefs["modo"] = "silencioso"
+            prefs["alertar_confirmaciones"] = False
+            prefs["alertar_recetas"] = False
+            prefs["espejo_vivo"] = False
+        elif mode == "inmediato":
+            prefs["modo"] = "inmediato"
+            prefs["alertar_confirmaciones"] = True
+            prefs["alertar_recetas"] = True
+            prefs["espejo_vivo"] = False
+
+        if alertar_confirmaciones is not None:
+            prefs["alertar_confirmaciones"] = bool(alertar_confirmaciones)
+        if alertar_recetas is not None:
+            prefs["alertar_recetas"] = bool(alertar_recetas)
+        if espejo_vivo is not None:
+            prefs["espejo_vivo"] = bool(espejo_vivo)
+
+        try:
+            kb = json.loads(tenant.knowledge_base) if tenant.knowledge_base else {}
+            if not isinstance(kb, dict):
+                kb = {"texto_libre": str(tenant.knowledge_base)}
+        except Exception:
+            kb = {"texto_libre": str(tenant.knowledge_base or "")}
+
+        kb["notificaciones_secretaria"] = prefs
+        tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
+        db.commit()
+        db.refresh(tenant)
+        return prefs
 
     @staticmethod
     def activate_clinic_demo(db: Session, slug_or_query: str) -> Dict[str, Any]:

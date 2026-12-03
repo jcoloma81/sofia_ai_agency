@@ -273,9 +273,9 @@ class TenantDispatcher:
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
                 return True, reply
 
-            # E. Reporte de Secretaría
-            elif msg_lower in ["reporte", "reporte ahora", "resumen", "turnos mañana", "turnos de mañana", "sin confirmar", "agenda de mañana", "ver agenda"]:
-                await appointment_service.send_secretary_pre_cutoff_report(db, tenant.id)
+            # E. Reporte de Secretaría (Tablero completo de agenda de mañana)
+            elif msg_lower in ["reporte", "reporte ahora", "resumen", "turnos mañana", "turnos de mañana", "sin confirmar", "agenda de mañana", "ver agenda", "agenda"]:
+                await appointment_service.send_secretary_pre_cutoff_report(db, tenant.id, is_manual=True)
                 return True, "Reporte de secretaría generado."
 
             # F. Mantener turno específico (Escudo de Secretaría)
@@ -415,6 +415,43 @@ class TenantDispatcher:
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
                 return True, reply
 
+            # J. Configuración de Modo de Alertas (Silencioso / En Bloque vs Inmediato)
+            elif msg_lower in [
+                "alertas silenciosas", "modo silencioso", "alertas en bloque", "silenciar alertas",
+                "alertas inmediatas", "modo inmediato", "avisar todo", "alertas 1 a 1",
+                "alertas", "estado alertas", "modo alertas", "notificaciones"
+            ]:
+                if msg_lower in ["alertas silenciosas", "modo silencioso", "alertas en bloque", "silenciar alertas"]:
+                    prefs = tenant_service.set_notification_prefs(db, tenant, mode="silencioso")
+                    reply = (
+                        f"🔕 *MODO SILENCIOSO ACTIVADO* ({tenant.name})\n\n"
+                        f"• Confirmaciones de turnos y pedidos de recetas se acumulan *en silencio* para no saturar tu chat.\n"
+                        f"• Consultalos ordenados en 1 solo mensaje cuando quieras escribiendo *reporte* o *recetas*.\n"
+                        f"• *Siempre te aviso al instante:* preguntas fuera de base, cancelaciones, huecos reasignados o rescates post-corte.\n\n"
+                        f"💡 _Si preferís aviso 1 a 1 de todo, escribí:_ *alertas inmediatas*"
+                    )
+                elif msg_lower in ["alertas inmediatas", "modo inmediato", "avisar todo", "alertas 1 a 1"]:
+                    prefs = tenant_service.set_notification_prefs(db, tenant, mode="inmediato")
+                    reply = (
+                        f"🔔 *MODO INMEDIATO ACTIVADO* ({tenant.name})\n\n"
+                        f"• Te avisaré al instante cada vez que un paciente confirme su turno o pida una receta nueva.\n"
+                        f"• Las charlas cotidianas que Sofía resuelve sola siguen silenciadas para no llenar el chat.\n\n"
+                        f"💡 _Si querés volver al modo en bloque (recomendado para agendas grandes), escribí:_ *alertas silenciosas*"
+                    )
+                else:
+                    prefs = tenant_service.get_notification_prefs(tenant)
+                    is_imm = prefs.get("modo") == "inmediato"
+                    mode_label = "🔔 *Inmediato* (avisa cada confirmación y receta)" if is_imm else "🔕 *Silencioso / En Bloque* (recomendado: solo urgencias al instante; confirmaciones en *reporte* y recetas en *recetas*)"
+                    reply = (
+                        f"⚙️ *CONFIGURACIÓN DE ALERTAS ({tenant.name})*\n\n"
+                        f"Estado actual: {mode_label}\n\n"
+                        f"👉 Para cambiar:\n"
+                        f"• *alertas silenciosas* _(cero ruido, resúmenes en bloque)_\n"
+                        f"• *alertas inmediatas* _(aviso individual de confirmaciones y recetas)_"
+                    )
+                await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
+                return True, reply
+
             # K. RAG Orgánico (Human-in-the-Loop): Check for pending patient inquiry
             from app.models.tenant import TenantInquiry
             pending_inquiry = db.query(TenantInquiry).filter(
@@ -482,6 +519,7 @@ class TenantDispatcher:
                 f"• *mantener a [Nombre]* (proteger turno de corte)\n"
                 f"• *liberar turnos* (ejecutar corte y reasignar a lista de espera)\n"
                 f"• *recordatorios ahora* (disparar envíos ya)\n"
+                f"• *alertas silenciosas* / *alertas inmediatas* (configurar ruido del chat)\n"
                 f"• *pausar sofia* / *activar sofia*"
             )
             await whatsapp.send_whatsapp_message(tenant.owner_phone, help_reply)
@@ -1133,7 +1171,8 @@ class TenantDispatcher:
                     db.refresh(prescription)
                     logger.info(f"💊 Nuevo pedido de receta #{prescription.id} registrado para '{p_name}' ({os_name})")
 
-                    if tenant.owner_phone:
+                    notif_prefs = tenant_service.get_notification_prefs(tenant)
+                    if tenant.owner_phone and notif_prefs.get("alertar_recetas", False):
                         sec_alert = (
                             f"💊 *NUEVO PEDIDO DE RECETA DIGITAL* (Solicitud #{prescription.id})\n\n"
                             f"👤 *Paciente:* {p_name}\n"
@@ -1149,6 +1188,8 @@ class TenantDispatcher:
                             f"\n\n👉 _Cuando la Dra. cargue las recetas en el sistema, podés avisarme escribiendo:_ *recetas listas* _o_ *receta lista #{prescription.id}* _y les aviso automáticamente por WhatsApp a los pacientes._"
                         )
                         await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=sec_alert)
+                    else:
+                        logger.info(f"🔕 Quiet mode: Prescription #{prescription.id} saved silently for batch command 'recetas'.")
                 except Exception as r_err:
                     logger.error(f"Error parsing [PEDIR_RECETA]: {r_err}")
 
@@ -1211,8 +1252,9 @@ class TenantDispatcher:
             with_logo=(is_first_interaction and bool(tenant.logo_url))
         )
 
-        # Alert Javier (owner) on conversational interaction from live demo client
-        if tenant.owner_phone:
+        # Live mirror is OFF by default so everyday patient chats never spam clinic secretaries
+        notif_prefs = tenant_service.get_notification_prefs(tenant)
+        if tenant.owner_phone and notif_prefs.get("espejo_vivo", False):
             owner_digits = "".join(filter(str.isdigit, tenant.owner_phone))
             if clean_phone != owner_digits:
                 mirror_alert = (
