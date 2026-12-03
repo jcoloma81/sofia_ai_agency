@@ -266,3 +266,87 @@ def test_parse_demo_dispatch_guards_against_clinic_name_as_patient_name():
 
     parsed_named = tenant_service.parse_demo_dispatch_args("#demo enviar 5493435730520 Maxi")
     assert parsed_named["contact_name"] == "Maxi"
+
+
+@pytest.mark.asyncio
+async def test_rag_memorizes_general_faq_but_never_personal_case():
+    import json
+    db = next(get_db())
+    slug = "clinica_rag_scope_test"
+    _cleanup_tenant(db, slug)
+
+    tenant = Tenant(
+        slug=slug,
+        name="Clínica RAG Scope",
+        business_type="salud",
+        owner_name="Dra. Elena Paz",
+        owner_phone="5493434009903",
+        knowledge_base='{"clinica": "Clínica RAG Scope"}',
+        active=True,
+        is_paused=False,
+    )
+    db.add(tenant)
+    db.commit()
+    db.refresh(tenant)
+
+    try:
+        # 1. Personal case (missing PAMI prescription at pharmacy) -> alerts secretary, NEVER memorized
+        with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_http, \
+             patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa, \
+             patch("app.services.tenant_service.TenantService.send_branded_notification", new_callable=AsyncMock):
+            mock_http.return_value = _mock_gemini_response(
+                'Ya mismo consulto con administración sobre tu receta. '
+                '[CONSULTAR_ADMINISTRACION: {"pregunta": "La receta de PAMI de Jorge Cáceres no impactó en la farmacia.", "paciente": "Jorge Cáceres", "tipo": "puntual"}]'
+            )
+            await tenant_dispatcher.process_tenant_message(
+                db=db, tenant=tenant, phone="5493435333111",
+                message="Ayer fui a la farmacia y me dijeron que la receta no está subida a PAMI"
+            )
+            assert mock_wa.call_count == 1
+            assert "TRÁMITE / RECLAMO PUNTUAL" in mock_wa.call_args.kwargs["text"]
+
+        # Secretary replies to personal case -> forwarded to patient, learned_faqs stays EMPTY
+        with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa, \
+             patch("app.services.tenant_service.TenantService.send_branded_notification", new_callable=AsyncMock) as mock_patient:
+            handled, ack = await tenant_dispatcher.process_tenant_message(
+                db=db, tenant=tenant, phone=tenant.owner_phone,
+                message="Ya la volvió a cargar la doctora, que pase en 2 horas"
+            )
+            assert handled is True
+            assert mock_patient.called
+            assert "no la guardé como regla general" in ack
+            db.refresh(tenant)
+            kb = json.loads(tenant.knowledge_base)
+            assert kb.get("learned_faqs", []) == []
+
+        # 2. General clinic FAQ -> alerts secretary AND IS memorized in learned_faqs
+        with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_http, \
+             patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa, \
+             patch("app.services.tenant_service.TenantService.send_branded_notification", new_callable=AsyncMock):
+            mock_http.return_value = _mock_gemini_response(
+                'Déjame confirmar ese dato con administración. '
+                '[CONSULTAR_ADMINISTRACION: {"pregunta": "¿Tienen estacionamiento propio?", "paciente": "Jorge Cáceres", "tipo": "general"}]'
+            )
+            await tenant_dispatcher.process_tenant_message(
+                db=db, tenant=tenant, phone="5493435333111",
+                message="¿Tienen estacionamiento propio?"
+            )
+            assert mock_wa.call_count == 1
+            assert "CONSULTA DE PACIENTE" in mock_wa.call_args.kwargs["text"]
+
+        with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock), \
+             patch("app.services.tenant_service.TenantService.send_branded_notification", new_callable=AsyncMock) as mock_patient:
+            handled, ack = await tenant_dispatcher.process_tenant_message(
+                db=db, tenant=tenant, phone=tenant.owner_phone,
+                message="No tenemos propio, pero hay cochera a media cuadra"
+            )
+            assert handled is True
+            assert mock_patient.called
+            assert "memorizada con éxito" in ack
+            db.refresh(tenant)
+            kb = json.loads(tenant.knowledge_base)
+            assert len(kb.get("learned_faqs", [])) == 1
+            assert "cochera a media cuadra" in kb["learned_faqs"][0]["answer"]
+    finally:
+        _cleanup_tenant(db, slug)
+

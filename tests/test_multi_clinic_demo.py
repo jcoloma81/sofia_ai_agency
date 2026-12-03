@@ -6,55 +6,73 @@ from app.services.tenant_service import tenant_service
 from app.services.boss_mode import process_boss_message
 
 
+def _purge_test_tenant(db, slug: str):
+    db.query(TenantSession).filter(TenantSession.tenant_slug == slug).delete(synchronize_session=False)
+    t = db.query(Tenant).filter(Tenant.slug == slug).first()
+    if t:
+        db.delete(t)
+    db.commit()
+
+
 @pytest.mark.asyncio
 async def test_two_clinic_demos_are_fully_isolated():
     db = next(get_db())
+    slug_a = "consultorio_test_alpha"
+    slug_b = "clinica_test_beta"
+    _purge_test_tenant(db, slug_a)
+    _purge_test_tenant(db, slug_b)
 
-    # 1. Dispatch Consultorio Avenida to Maxi
-    res_avenida = await tenant_service.setup_clinic_demo(
-        db=db,
-        target_phone="5493434001111",
-        contact_name="Maxi",
-        clinic_name="Consultorio Avenida",
-        doctor_name="Dra. Gabriela Pesutto",
-        specialty="Médica Clínica (PAMI)",
-    )
-    # 2. Dispatch a completely different clinic to another prospect
-    res_san_martin = await tenant_service.setup_clinic_demo(
-        db=db,
-        target_phone="5493434002222",
-        contact_name="Carlos",
-        clinic_name="Clínica San Martín",
-        doctor_name="Dr. Juan Pérez",
-        specialty="Odontología Integral",
-        obras_sociales=["Iosper", "OSDE", "Particular"],
-        appointment_hour="15:00",
-    )
+    try:
+        # 1. Dispatch Clinic Alpha to Maxi
+        res_alpha = await tenant_service.setup_clinic_demo(
+            db=db,
+            target_phone="5493434001111",
+            contact_name="Maxi",
+            clinic_name="Consultorio Test Alpha",
+            doctor_name="Dra. Gabriela Pesutto",
+            specialty="Médica Clínica (PAMI)",
+            slug=slug_a,
+        )
+        # 2. Dispatch a completely different clinic to another prospect
+        res_beta = await tenant_service.setup_clinic_demo(
+            db=db,
+            target_phone="5493434002222",
+            contact_name="Carlos",
+            clinic_name="Clínica Test Beta",
+            doctor_name="Dr. Juan Pérez",
+            specialty="Odontología Integral",
+            obras_sociales=["Iosper", "OSDE", "Particular"],
+            appointment_hour="15:00",
+            slug=slug_b,
+        )
 
-    assert res_avenida["tenant_slug"] == "consultorio_avenida"
-    assert res_san_martin["tenant_slug"] == "clinica_san_martin"
-    assert res_avenida["tenant_id"] != res_san_martin["tenant_id"]
+        assert res_alpha["tenant_slug"] == slug_a
+        assert res_beta["tenant_slug"] == slug_b
+        assert res_alpha["tenant_id"] != res_beta["tenant_id"]
 
-    t_av = db.query(Tenant).filter(Tenant.slug == "consultorio_avenida").first()
-    t_sm = db.query(Tenant).filter(Tenant.slug == "clinica_san_martin").first()
-    assert t_av is not None and t_sm is not None
+        t_a = db.query(Tenant).filter(Tenant.slug == slug_a).first()
+        t_b = db.query(Tenant).filter(Tenant.slug == slug_b).first()
+        assert t_a is not None and t_b is not None
 
-    # No cross-contamination of doctor names or branding
-    assert "Dra. Gabriela Pesutto" in (t_av.branding_header or "")
-    assert "Dr. Juan Pérez" in (t_sm.branding_header or "")
-    assert "Pesutto" not in (t_sm.branding_header or "")
-    assert "Pesutto" not in (t_sm.knowledge_base or "")
+        # No cross-contamination of doctor names or branding
+        assert "Dra. Gabriela Pesutto" in (t_a.branding_header or "")
+        assert "Dr. Juan Pérez" in (t_b.branding_header or "")
+        assert "Pesutto" not in (t_b.branding_header or "")
+        assert "Pesutto" not in (t_b.knowledge_base or "")
 
-    kb_sm = json.loads(t_sm.knowledge_base)
-    assert kb_sm["profesional"] == "Dr. Juan Pérez"
-    assert kb_sm["clinica"] == "Clínica San Martín"
-    assert "OSDE" in kb_sm["obras_sociales"]
+        kb_b = json.loads(t_b.knowledge_base)
+        assert kb_b["profesional"] == "Dr. Juan Pérez"
+        assert kb_b["clinica"] == "Clínica Test Beta"
+        assert "OSDE" in kb_b["obras_sociales"]
 
-    # Sessions remain isolated per prospect phone
-    sess_maxi = db.query(TenantSession).filter(TenantSession.phone == "5493434001111").first()
-    sess_carlos = db.query(TenantSession).filter(TenantSession.phone == "5493434002222").first()
-    assert sess_maxi.tenant_slug == "consultorio_avenida"
-    assert sess_carlos.tenant_slug == "clinica_san_martin"
+        # Sessions remain isolated per prospect phone
+        sess_maxi = db.query(TenantSession).filter(TenantSession.phone == "5493434001111").first()
+        sess_carlos = db.query(TenantSession).filter(TenantSession.phone == "5493434002222").first()
+        assert sess_maxi.tenant_slug == slug_a
+        assert sess_carlos.tenant_slug == slug_b
+    finally:
+        _purge_test_tenant(db, slug_a)
+        _purge_test_tenant(db, slug_b)
 
 
 @pytest.mark.asyncio
@@ -132,6 +150,5 @@ async def test_boss_mode_multi_clinic_dispatch_list_close_and_activate():
     assert closed_t.active is True
     assert closed_t.is_paused is False
 
-    # Cleanup: leave test clinic closed so local test DB stays clean
-    tenant_service.close_clinic_demo(db, "centro_medico_parque")
-    tenant_service.close_clinic_demo(db, "clinica_san_martin")
+    # Cleanup: completely purge temporary test clinic so DB stays clean
+    _purge_test_tenant(db, "centro_medico_parque")

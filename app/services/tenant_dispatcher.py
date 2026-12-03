@@ -51,6 +51,40 @@ class TenantDispatcher:
         )
 
     @staticmethod
+    def _is_personal_case_inquiry(
+        question: str,
+        patient_name: Optional[str] = None,
+        explicit_type: Optional[str] = None
+    ) -> bool:
+        """
+        Determines whether a patient inquiry is a one-off personal case/claim
+        (e.g., prescription missing at pharmacy, personal lab result, specific patient status)
+        that MUST be forwarded to the patient without memorizing into permanent 'learned_faqs'.
+        """
+        if explicit_type and str(explicit_type).strip().lower() in ("puntual", "personal", "individual", "caso_puntual"):
+            return True
+
+        q_low = (question or "").strip().lower()
+        if q_low.startswith("[caso puntual]"):
+            return True
+
+        personal_markers = [
+            "receta", "farmacia", "no impactó", "no impacto", "no está subida", "no esta subida",
+            "rebot", "re-cargar", "recargar", "chequear", "verificar",
+            "mi orden", "mi estudio", "mis estudios", "mis análisis", "mis analisis",
+            "mi resultado", "mis resultados", "mi turno", "mi historia", "mi certificado",
+            "ayer fui", "hoy fui", "fui a buscar", "del paciente", "de la paciente", "al paciente",
+        ]
+        if any(m in q_low for m in personal_markers):
+            return True
+
+        clean_name = (patient_name or "").strip().lower()
+        if len(clean_name) >= 4 and not clean_name.startswith("paciente") and clean_name in q_low:
+            return True
+
+        return False
+
+    @staticmethod
     def _resolve_sender_role(
         tenant: Tenant,
         clean_phone: str,
@@ -462,40 +496,55 @@ class TenantDispatcher:
             if pending_inquiry:
                 # Secretary is answering the pending question!
                 clean_answer = msg_clean.strip()
+                is_personal_case = TenantDispatcher._is_personal_case_inquiry(
+                    pending_inquiry.question,
+                    pending_inquiry.patient_name
+                )
+                clean_question_display = re.sub(r'^\[Caso puntual\]\s*', '', pending_inquiry.question or '', flags=re.IGNORECASE).strip()
+
                 patient_reply = (
                     f"¡Hola {pending_inquiry.patient_name}! 👋 Te confirmo la información que consulté con la administración de *{tenant.name}*:\n\n"
                     f"📢 *Información:* {clean_answer}\n\n"
-                    f"¿Te gustaría que te reserve un turno o necesitás consultar algún otro detalle?"
+                    f"¿Necesitás consultar algún otro detalle?"
                 )
                 await tenant_service.send_branded_notification(tenant, pending_inquiry.patient_phone, patient_reply)
 
-                # Memorize in Tenant knowledge_base
-                try:
-                    kb = json.loads(tenant.knowledge_base or "{}")
-                    if not isinstance(kb, dict):
-                        kb = {}
-                    learned = kb.get("learned_faqs", [])
-                    learned.append({
-                        "question": pending_inquiry.question,
-                        "answer": clean_answer,
-                        "learned_at": datetime.now(timezone.utc).isoformat()
-                    })
-                    kb["learned_faqs"] = learned
-                    tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
-                except Exception as kb_err:
-                    logger.warning(f"Error updating learned_faqs in tenant KB: {kb_err}")
+                # Only memorize GENERAL clinic FAQs in knowledge_base; NEVER memorize one-off personal cases!
+                if not is_personal_case:
+                    try:
+                        kb = json.loads(tenant.knowledge_base or "{}")
+                        if not isinstance(kb, dict):
+                            kb = {}
+                        learned = kb.get("learned_faqs", [])
+                        learned.append({
+                            "question": clean_question_display,
+                            "answer": clean_answer,
+                            "learned_at": datetime.now(timezone.utc).isoformat()
+                        })
+                        kb["learned_faqs"] = learned
+                        tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
+                    except Exception as kb_err:
+                        logger.warning(f"Error updating learned_faqs in tenant KB: {kb_err}")
 
                 pending_inquiry.answer = clean_answer
                 pending_inquiry.status = "answered"
                 pending_inquiry.answered_at = datetime.now(timezone.utc)
                 db.commit()
 
-                ack_msg = (
-                    f"✅ *¡Respuesta enviada al paciente y memorizada con éxito!* 🧠\n\n"
-                    f"👤 *Paciente:* {pending_inquiry.patient_name} (+{pending_inquiry.patient_phone})\n"
-                    f"💾 *Aprendido en memoria:* Ante consultas sobre *\"{pending_inquiry.question}\"*, responderé: _«{clean_answer}»_.\n\n"
-                    f"No volveré a consultarte por esto en el futuro."
-                )
+                if is_personal_case:
+                    ack_msg = (
+                        f"✅ *¡Respuesta enviada al paciente!* 📩\n\n"
+                        f"👤 *Paciente:* {pending_inquiry.patient_name} (+{pending_inquiry.patient_phone})\n"
+                        f"📝 *Respuesta enviada:* _«{clean_answer}»_\n\n"
+                        f"🔒 _Como es un trámite puntual de este paciente, no la guardé como regla general para otros._"
+                    )
+                else:
+                    ack_msg = (
+                        f"✅ *¡Respuesta enviada al paciente y memorizada con éxito!* 🧠\n\n"
+                        f"👤 *Paciente:* {pending_inquiry.patient_name} (+{pending_inquiry.patient_phone})\n"
+                        f"💾 *Aprendido en memoria:* Ante consultas sobre *\"{clean_question_display}\"*, responderé: _«{clean_answer}»_.\n\n"
+                        f"No volveré a consultarte por esto en el futuro."
+                    )
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, ack_msg)
                 return True, ack_msg
 
@@ -1200,15 +1249,18 @@ class TenantDispatcher:
                 try:
                     inq_data = json.loads(inq_match.group(1))
                     ai_reply = re.sub(r'\[CONSULTAR_ADMINISTRACION:\s*\{.*?\}\]', '', ai_reply).strip()
-                    q_text = inq_data.get("pregunta") or msg_clean
+                    q_text = str(inq_data.get("pregunta") or msg_clean).strip()
                     p_name = inq_data.get("paciente") or (active_apt.patient_name if active_apt else f"Paciente (+{clean_phone})")
+                    explicit_type = inq_data.get("tipo")
+                    is_personal_case = TenantDispatcher._is_personal_case_inquiry(q_text, p_name, explicit_type)
+                    stored_q = f"[Caso puntual] {q_text}" if (is_personal_case and not q_text.lower().startswith("[caso puntual]")) else q_text
 
                     from app.models.tenant import TenantInquiry
                     inquiry = TenantInquiry(
                         tenant_id=tenant.id,
                         patient_phone=clean_phone,
                         patient_name=p_name,
-                        question=q_text,
+                        question=stored_q,
                         status="pending_secretary",
                         notified_owner_at=datetime.now(timezone.utc)
                     )
@@ -1216,13 +1268,22 @@ class TenantDispatcher:
                     db.commit()
 
                     if tenant.owner_phone:
-                        sec_alert = (
-                            f"❓ *CONSULTA DE PACIENTE PARA LA ADMINISTRACIÓN* 👩‍⚕️\n\n"
-                            f"👤 *Paciente:* {p_name} (+{clean_phone})\n"
-                            f"💬 *Preguntó:* \"{q_text}\"\n\n"
-                            f"👉 *Respondeme directamente a este mensaje con la respuesta.*\n"
-                            f"Se la enviaré al paciente y la guardaré en mi memoria para nunca más consultar por esto."
-                        )
+                        if is_personal_case:
+                            sec_alert = (
+                                f"📌 *TRÁMITE / RECLAMO PUNTUAL DE PACIENTE* 👩‍⚕️\n\n"
+                                f"👤 *Paciente:* {p_name} (+{clean_phone})\n"
+                                f"💬 *Detalle:* \"{q_text}\"\n\n"
+                                f"👉 *Respondeme directamente a este mensaje con la respuesta.*\n"
+                                f"Se la enviaré solo a este paciente _(no la memorizaré como regla general para otros)_."
+                            )
+                        else:
+                            sec_alert = (
+                                f"❓ *CONSULTA DE PACIENTE PARA LA ADMINISTRACIÓN* 👩‍⚕️\n\n"
+                                f"👤 *Paciente:* {p_name} (+{clean_phone})\n"
+                                f"💬 *Preguntó:* \"{q_text}\"\n\n"
+                                f"👉 *Respondeme directamente a este mensaje con la respuesta.*\n"
+                                f"Se la enviaré al paciente y la guardaré en mi memoria para nunca más consultar por esto."
+                            )
                         await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=sec_alert)
                 except Exception as inq_err:
                     logger.error(f"Error parsing [CONSULTAR_ADMINISTRACION]: {inq_err}")
