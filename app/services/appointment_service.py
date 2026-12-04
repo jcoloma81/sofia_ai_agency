@@ -844,21 +844,28 @@ class AppointmentService:
 
         # -------------------------------------------------------------
         # STAGE 2: WAITLIST TIMEOUT SWEEPER (1-BY-1 PASS)
+        # Respects clinic rest hours (20:00 - 08:00 ART): never sends
+        # waitlist offers or vacant-slot alerts at night.
         # -------------------------------------------------------------
-        expired_offers = db.query(WaitlistEntry).filter(
-            WaitlistEntry.status == "notificado_oferta",
-            WaitlistEntry.expires_at != None,
-            WaitlistEntry.expires_at <= now
-        ).all()
+        if 8 <= local_now.hour < 20:
+            expired_offers = db.query(WaitlistEntry).filter(
+                WaitlistEntry.status == "notificado_oferta",
+                WaitlistEntry.expires_at != None,
+                WaitlistEntry.expires_at <= now
+            ).all()
 
-        for exp in expired_offers:
-            exp.status = "expirada"
-            db.commit()
-            apt_id = exp.offered_appointment_id
-            if apt_id:
-                logger.info(f"⌛ Offer expired for '{exp.patient_name}'. Passing slot #{apt_id} to next candidate...")
-                await AppointmentService.offer_slot_to_next_candidate(db, apt_id)
-                timeouts_processed += 1
+            for exp in expired_offers:
+                if not exp.tenant or not exp.tenant.active or getattr(exp.tenant, "is_paused", False):
+                    continue
+                exp.status = "expirada"
+                db.commit()
+                apt_id = exp.offered_appointment_id
+                if apt_id:
+                    logger.info(f"⌛ Offer expired for '{exp.patient_name}'. Passing slot #{apt_id} to next candidate...")
+                    await AppointmentService.offer_slot_to_next_candidate(db, apt_id)
+                    timeouts_processed += 1
+        else:
+            logger.info(f"🌙 Quiet hours ({local_now.strftime('%H:%M')} ART): Waitlist timeout sweeper deferred until 08:00 hs.")
 
         logger.info(
             f"📅 CRON Turnero Completado: {reminders_24h_sent} recordatorios a 24hs | "
@@ -1215,13 +1222,17 @@ class AppointmentService:
             Appointment.appointment_date <= end_tomorrow
         ).all()
 
-        tomorrow_total = len(tomorrow_apts)
-        if skip_if_empty and total_today == 0 and tomorrow_total == 0:
-            logger.info(f"🌙 Skipping empty daily closing report for '{tenant.name}' (0 today, 0 tomorrow).")
-            return False
-
         tomorrow_confirmed = sum(1 for a in tomorrow_apts if a.status in ["confirmado", "rellenado_con_exito"])
         tomorrow_pending = sum(1 for a in tomorrow_apts if a.status in ["agendado", "recordatorio_48h", "recordatorio_24h", "en_oferta_lista_espera"])
+        tomorrow_cancelled = sum(1 for a in tomorrow_apts if a.status in ["cancelado", "cancelado_por_imprevisto"])
+        tomorrow_active = tomorrow_confirmed + tomorrow_pending
+
+        if skip_if_empty and total_today == 0 and tomorrow_active == 0:
+            logger.info(
+                f"🌙 Skipping empty daily closing report for '{tenant.name}' "
+                f"(0 today, 0 active tomorrow, {tomorrow_cancelled} cancelled)."
+            )
+            return False
 
         waitlist_count = db.query(WaitlistEntry).filter(
             WaitlistEntry.tenant_id == tenant.id,
@@ -1239,6 +1250,12 @@ class AppointmentService:
         else:
             doc_greeting = f"Dr./a {raw_owner}"
 
+        tomorrow_block = (
+            f"• Turnos programados: *{tomorrow_active}* (*{tomorrow_confirmed}* confirmados · *{tomorrow_pending}* sin confirmar)\n"
+        )
+        if tomorrow_cancelled > 0:
+            tomorrow_block += f"• Cancelaciones / espacios libres: *{tomorrow_cancelled}*\n"
+
         report_text = (
             f"🌙 *{tenant.name} · Cierre del día ({today_tag})*\n\n"
             f"¡Buenas noches, *{doc_greeting}*! Te dejo un resumen breve de cómo cerró la jornada de hoy y cómo viene mañana:\n\n"
@@ -1247,7 +1264,7 @@ class AppointmentService:
             f"• Huecos recuperados: *{gaps_rescued}*\n"
             f"• Cancelaciones: *{cancelled_today}*\n\n"
             f"📅 *Mañana ({tomorrow_tag}):*\n"
-            f"• Turnos programados: *{tomorrow_total}* (*{tomorrow_confirmed}* confirmados · *{tomorrow_pending}* sin confirmar)\n"
+            f"{tomorrow_block}"
             f"• Lista de espera activa: *{waitlist_count}* paciente(s)\n\n"
             f"Que tengas un excelente descanso 🙌"
         )

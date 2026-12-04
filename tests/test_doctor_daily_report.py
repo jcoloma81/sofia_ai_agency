@@ -120,3 +120,138 @@ def test_cron_endpoint_daily_doctor_report(doctor_report_tenant):
     assert data["status"] == "success"
     assert data["results"]["tenants_processed"] == 1
     assert data["results"]["reports_sent"] == 1
+
+
+@pytest.mark.asyncio
+async def test_closing_report_excludes_cancelled_from_active_count_and_skips_cancelled_only(db):
+    """Cancelled tomorrow appointments must NOT show as 'Turnos programados: 1 (0 confirmados · 0 sin confirmar)'."""
+    from unittest.mock import AsyncMock, patch
+
+    slug = "clinica_cancelled_closing_test"
+    t = db.query(Tenant).filter(Tenant.slug == slug).first()
+    if t:
+        db.delete(t)
+        db.commit()
+
+    t = Tenant(
+        slug=slug,
+        name="Clínica Cierre Exacto",
+        business_type="salud",
+        owner_phone="5493434556688",
+        owner_name="Dra. Gabriela Pesutto",
+        active=True
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+
+    try:
+        now_utc = datetime.now(timezone.utc)
+        local_now = now_utc - timedelta(hours=3)
+        tomorrow_noon_utc = (local_now + timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0) + timedelta(hours=3)
+
+        # Case A: ONLY a cancelled appointment for tomorrow -> skip empty closing report
+        apt_cancel = Appointment(
+            tenant_id=t.id,
+            patient_name="Jorge Cáceres",
+            patient_phone="5493435001122",
+            doctor_or_service="Dra. Gabriela Pesutto",
+            appointment_date=tomorrow_noon_utc,
+            status="cancelado",
+        )
+        db.add(apt_cancel)
+        db.commit()
+
+        with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa:
+            ok = await appointment_service.send_doctor_daily_closing_report(db, t.id)
+            assert ok is False
+            mock_wa.assert_not_called()
+
+        # Case B: 1 confirmed + 1 cancelled for tomorrow -> shows 1 active (1 confirmed · 0 pending) + 1 cancelled
+        apt_ok = Appointment(
+            tenant_id=t.id,
+            patient_name="María Pérez",
+            patient_phone="5493435001133",
+            doctor_or_service="Dra. Gabriela Pesutto",
+            appointment_date=tomorrow_noon_utc + timedelta(hours=1),
+            status="confirmado",
+        )
+        db.add(apt_ok)
+        db.commit()
+
+        with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa:
+            ok = await appointment_service.send_doctor_daily_closing_report(db, t.id)
+            assert ok is True
+            sent_text = mock_wa.call_args.kwargs.get("text", "")
+            assert "Turnos programados: *1* (*1* confirmados · *0* sin confirmar)" in sent_text
+            assert "Cancelaciones / espacios libres: *1*" in sent_text
+    finally:
+        db.delete(t)
+        db.commit()
+
+
+@pytest.mark.asyncio
+async def test_waitlist_timeout_sweeper_skips_night_hours(db):
+    """At 21:00 ART (00:00 UTC), waitlist timeout sweeper must NOT disturb doctors or patients."""
+    from unittest.mock import AsyncMock, patch
+
+    slug = "clinica_night_sweeper_test"
+    t = db.query(Tenant).filter(Tenant.slug == slug).first()
+    if t:
+        db.delete(t)
+        db.commit()
+
+    t = Tenant(
+        slug=slug,
+        name="Clínica Silencio Nocturno",
+        business_type="salud",
+        owner_phone="5493434556670",
+        owner_name="Dra. Paz",
+        active=True,
+        is_paused=False,
+    )
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+
+    try:
+        # Simulate 21:00 ART (= 00:00 UTC next day)
+        fake_now_utc = datetime(2026, 12, 4, 0, 0, 0, tzinfo=timezone.utc)
+        apt = Appointment(
+            tenant_id=t.id,
+            patient_name="Paciente Libre",
+            patient_phone="5493435002211",
+            doctor_or_service="Dra. Paz",
+            appointment_date=fake_now_utc + timedelta(hours=14),
+            status="cancelado",
+        )
+        db.add(apt)
+        db.commit()
+        db.refresh(apt)
+
+        wl = WaitlistEntry(
+            tenant_id=t.id,
+            patient_name="Laura Espera",
+            patient_phone="5493435002222",
+            doctor_or_service="Dra. Paz",
+            status="notificado_oferta",
+            offered_appointment_id=apt.id,
+            expires_at=fake_now_utc - timedelta(minutes=10),
+        )
+        db.add(wl)
+        db.commit()
+        db.refresh(wl)
+
+        with patch("app.services.appointment_service.utc_now", return_value=fake_now_utc), \
+             patch("app.services.appointment_service.AppointmentService.offer_slot_to_next_candidate", new_callable=AsyncMock) as mock_offer, \
+             patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_wa:
+            res = await appointment_service.scan_and_send_appointment_reminders(db)
+            assert res["timeouts_processed"] == 0
+            mock_offer.assert_not_called()
+            mock_wa.assert_not_called()
+            db.refresh(wl)
+            assert wl.status == "notificado_oferta"
+    finally:
+        db.delete(t)
+        db.commit()
+
