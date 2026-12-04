@@ -124,7 +124,8 @@ class TenantDispatcher:
         interactive_button_id: Optional[str] = None,
         image_bytes: Optional[bytes] = None,
         image_mime: str = "image/jpeg",
-        force_patient_mode: bool = False
+        force_patient_mode: bool = False,
+        reply_to_message_id: Optional[str] = None
     ) -> Tuple[bool, str]:
         """
         Despachador Maestro por 4 Carriles Blindados:
@@ -154,7 +155,8 @@ class TenantDispatcher:
                 db=db,
                 tenant=tenant,
                 msg_clean=msg_clean,
-                msg_lower=msg_lower
+                msg_lower=msg_lower,
+                reply_to_message_id=reply_to_message_id
             )
 
         # -------------------------------------------------------------
@@ -227,7 +229,8 @@ class TenantDispatcher:
         db: Session,
         tenant: Tenant,
         msg_clean: str,
-        msg_lower: str
+        msg_lower: str,
+        reply_to_message_id: Optional[str] = None
     ) -> Tuple[bool, str]:
         """
         CARRIL SECRETARÍA / DIRECCIÓN (Blindado):
@@ -486,18 +489,151 @@ class TenantDispatcher:
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
                 return True, reply
 
-            # K. RAG Orgánico (Human-in-the-Loop): Check for pending patient inquiry
+            # J2. Bandeja de consultas pendientes (para cuando se acumulan varias consultas de pacientes)
+            elif msg_lower in ["consultas", "consultas pendientes", "preguntas pendientes", "ver consultas", "pendientes"]:
+                from app.models.tenant import TenantInquiry
+                pending_list = db.query(TenantInquiry).filter(
+                    TenantInquiry.tenant_id == tenant.id,
+                    TenantInquiry.status == "pending_secretary"
+                ).order_by(TenantInquiry.id.asc()).all()
+
+                if not pending_list:
+                    reply = (
+                        f"📋 *CONSULTAS PENDIENTES ({tenant.name})*\n\n"
+                        f"✅ ¡No tenés consultas de pacientes sin responder! Todo al día."
+                    )
+                else:
+                    lines = [f"📋 *CONSULTAS PENDIENTES ({tenant.name}) — {len(pending_list)} abierta(s)*\n"]
+                    for idx, item in enumerate(pending_list, start=1):
+                        is_pers = TenantDispatcher._is_personal_case_inquiry(item.question, item.patient_name)
+                        q_disp = re.sub(r'^\[Caso puntual\]\s*', '', item.question or '', flags=re.IGNORECASE).strip()
+                        tag = "📌 Trámite puntual" if is_pers else "❓ Consulta general"
+                        lines.append(f"{idx}. *#{item.id}* — *{item.patient_name}* ({tag})\n   💬 _\"{q_disp}\"_")
+                    lines.append(
+                        "\n👉 Para responder una en particular:\n"
+                        "• *Deslizá* sobre la alerta original de ese paciente, o\n"
+                        "• Escribí *#ID tu respuesta* (ej: *#" + str(pending_list[0].id) + " Sí, tenemos cochera*)."
+                    )
+                    reply = "\n".join(lines)
+                await whatsapp.send_whatsapp_message(tenant.owner_phone, reply)
+                return True, reply
+
+            # K. RAG Orgánico (Human-in-the-Loop): Multi-inquiry safe resolution
             # Defense-in-depth: never forward slash/hashtag system commands (e.g. '#demo ...') to patients!
-            is_system_cmd_guard = msg_clean.strip().startswith("#") or msg_clean.strip().startswith("/") or msg_lower.startswith("demo ")
+            # Note: '#<digits> ...' IS an explicit inquiry target (e.g. '#14 Sí hay cochera'), not a system command.
+            stripped_msg = msg_clean.strip()
+            is_explicit_inquiry_id_prefix = bool(re.match(r'^#\d+(?:[:\s-]+.+)?$', stripped_msg, flags=re.DOTALL))
+            is_system_cmd_guard = (
+                (stripped_msg.startswith("#") and not is_explicit_inquiry_id_prefix)
+                or stripped_msg.startswith("/")
+                or msg_lower.startswith("demo ")
+            )
             from app.models.tenant import TenantInquiry
-            pending_inquiry = None if is_system_cmd_guard else db.query(TenantInquiry).filter(
+            pending_inquiries = [] if is_system_cmd_guard else db.query(TenantInquiry).filter(
                 TenantInquiry.tenant_id == tenant.id,
                 TenantInquiry.status == "pending_secretary"
-            ).order_by(TenantInquiry.id.desc()).first()
+            ).order_by(TenantInquiry.id.asc()).all()
 
-            if pending_inquiry:
-                # Secretary is answering the pending question!
-                clean_answer = msg_clean.strip()
+            if pending_inquiries:
+                pending_by_id = {inq.id: inq for inq in pending_inquiries}
+                try:
+                    kb = json.loads(tenant.knowledge_base or "{}")
+                    if not isinstance(kb, dict):
+                        kb = {}
+                except Exception:
+                    kb = {}
+
+                wamid_map = kb.get("pending_inquiry_wamids") if isinstance(kb.get("pending_inquiry_wamids"), dict) else {}
+                reply_draft = kb.get("pending_reply_draft") if isinstance(kb.get("pending_reply_draft"), dict) else None
+
+                # Separate quoted suffix '[En respuesta a: "..."]' if present (Whapi/Baileys)
+                quoted_id_hint = None
+                clean_answer_base = stripped_msg
+                q_suffix_match = re.search(r'\s*\[En respuesta a:\s*"(.*)"\]\s*$', stripped_msg, flags=re.DOTALL)
+                if q_suffix_match:
+                    quoted_body = q_suffix_match.group(1)
+                    clean_answer_base = stripped_msg[:q_suffix_match.start()].strip()
+                    qid_m = re.search(r'#(\d+)', quoted_body)
+                    if qid_m:
+                        quoted_id_hint = int(qid_m.group(1))
+
+                selected_inquiry = None
+                clean_answer = clean_answer_base
+
+                # Level 1: WhatsApp Swipe / Quote Reply (exact Meta context.id -> inquiry_id)
+                if reply_to_message_id and str(reply_to_message_id) in wamid_map:
+                    mapped_id = wamid_map.get(str(reply_to_message_id))
+                    if mapped_id in pending_by_id:
+                        selected_inquiry = pending_by_id[mapped_id]
+                if not selected_inquiry and quoted_id_hint in pending_by_id:
+                    selected_inquiry = pending_by_id[quoted_id_hint]
+
+                # Level 2: Explicit '#ID <respuesta>' or 'ID: <respuesta>' prefix
+                if not selected_inquiry:
+                    prefix_m = re.match(r'^#?(\d+)\s*[:\-\.]?\s+(.+)$', clean_answer_base, flags=re.DOTALL)
+                    if prefix_m:
+                        cand_id = int(prefix_m.group(1))
+                        if cand_id in pending_by_id:
+                            selected_inquiry = pending_by_id[cand_id]
+                            clean_answer = prefix_m.group(2).strip()
+
+                # Level 3: Follow-up selection for an existing disambiguation draft (e.g. secretary replied '2' or 'cancelar')
+                if not selected_inquiry and reply_draft and reply_draft.get("answer"):
+                    sel_low = clean_answer_base.strip().lower()
+                    if sel_low in {"cancelar", "ninguna", "ninguno", "anular", "no"}:
+                        kb.pop("pending_reply_draft", None)
+                        tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
+                        db.commit()
+                        cancel_msg = "✅ Borrador descartado. No envié ningún mensaje a los pacientes."
+                        await whatsapp.send_whatsapp_message(tenant.owner_phone, cancel_msg)
+                        return True, cancel_msg
+
+                    num_sel_m = re.match(r'^#?(\d+)$', sel_low)
+                    if num_sel_m:
+                        chosen_num = int(num_sel_m.group(1))
+                        draft_ids = reply_draft.get("inquiry_ids") or [inq.id for inq in pending_inquiries]
+                        # Match by 1-based list index first, or direct inquiry ID (#ID)
+                        if not sel_low.startswith("#") and 1 <= chosen_num <= len(draft_ids):
+                            cand_id = draft_ids[chosen_num - 1]
+                            if cand_id in pending_by_id:
+                                selected_inquiry = pending_by_id[cand_id]
+                                clean_answer = str(reply_draft["answer"]).strip()
+                        elif chosen_num in pending_by_id:
+                            selected_inquiry = pending_by_id[chosen_num]
+                            clean_answer = str(reply_draft["answer"]).strip()
+
+                # Level 4: Only 1 pending inquiry -> direct match (zero friction)
+                if not selected_inquiry and len(pending_inquiries) == 1:
+                    selected_inquiry = pending_inquiries[0]
+
+                # Level 5: 2+ pending inquiries & ambiguous free text -> NEVER guess blindly; ask secretary to pick!
+                if not selected_inquiry and len(pending_inquiries) >= 2:
+                    kb["pending_reply_draft"] = {
+                        "answer": clean_answer_base,
+                        "inquiry_ids": [inq.id for inq in pending_inquiries],
+                        "created_at": datetime.now(timezone.utc).isoformat()
+                    }
+                    tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
+                    db.commit()
+
+                    disambig_lines = [
+                        f"📋 *Tenés {len(pending_inquiries)} consultas abiertas* — para no enviárselo al paciente equivocado, decime a cuál le mando:",
+                        f"_«{clean_answer_base}»_\n"
+                    ]
+                    for idx, item in enumerate(pending_inquiries, start=1):
+                        is_pers = TenantDispatcher._is_personal_case_inquiry(item.question, item.patient_name)
+                        q_disp = re.sub(r'^\[Caso puntual\]\s*', '', item.question or '', flags=re.IGNORECASE).strip()
+                        tag = " _(Trámite puntual)_" if is_pers else ""
+                        disambig_lines.append(f"*{idx}.* *{item.patient_name}* (#{item.id}){tag}: _\"{q_disp}\"_")
+                    disambig_lines.append(
+                        "\n👉 Respondé solo con el número (ej: *1*) o escribí *cancelar*.\n"
+                        "💡 _Tip: también podés deslizar directamente sobre la alerta del paciente para responderle al instante._"
+                    )
+                    disambig_msg = "\n".join(disambig_lines)
+                    await whatsapp.send_whatsapp_message(tenant.owner_phone, disambig_msg)
+                    return True, disambig_msg
+
+                pending_inquiry = selected_inquiry
                 is_personal_case = TenantDispatcher._is_personal_case_inquiry(
                     pending_inquiry.question,
                     pending_inquiry.patient_name
@@ -511,12 +647,16 @@ class TenantDispatcher:
                 )
                 await tenant_service.send_branded_notification(tenant, pending_inquiry.patient_phone, patient_reply)
 
+                # Clean up resolved inquiry wamid mappings and any draft
+                kb.pop("pending_reply_draft", None)
+                if wamid_map:
+                    kb["pending_inquiry_wamids"] = {
+                        k: v for k, v in wamid_map.items() if v != pending_inquiry.id
+                    }
+
                 # Only memorize GENERAL clinic FAQs in knowledge_base; NEVER memorize one-off personal cases!
                 if not is_personal_case:
                     try:
-                        kb = json.loads(tenant.knowledge_base or "{}")
-                        if not isinstance(kb, dict):
-                            kb = {}
                         learned = kb.get("learned_faqs", [])
                         learned.append({
                             "question": clean_question_display,
@@ -524,28 +664,34 @@ class TenantDispatcher:
                             "learned_at": datetime.now(timezone.utc).isoformat()
                         })
                         kb["learned_faqs"] = learned
-                        tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
                     except Exception as kb_err:
                         logger.warning(f"Error updating learned_faqs in tenant KB: {kb_err}")
 
+                tenant.knowledge_base = json.dumps(kb, ensure_ascii=False)
                 pending_inquiry.answer = clean_answer
                 pending_inquiry.status = "answered"
                 pending_inquiry.answered_at = datetime.now(timezone.utc)
                 db.commit()
+
+                remaining_count = len(pending_inquiries) - 1
+                remaining_note = (
+                    f"\n\n📋 _Te quedan *{remaining_count}* consulta(s) pendiente(s). Escribí *consultas* para verlas._"
+                    if remaining_count > 0 else ""
+                )
 
                 if is_personal_case:
                     ack_msg = (
                         f"✅ *¡Respuesta enviada al paciente!* 📩\n\n"
                         f"👤 *Paciente:* {pending_inquiry.patient_name} (+{pending_inquiry.patient_phone})\n"
                         f"📝 *Respuesta enviada:* _«{clean_answer}»_\n\n"
-                        f"🔒 _Como es un trámite puntual de este paciente, no la guardé como regla general para otros._"
+                        f"🔒 _Como es un trámite puntual de este paciente, no la guardé como regla general para otros._{remaining_note}"
                     )
                 else:
                     ack_msg = (
                         f"✅ *¡Respuesta enviada al paciente y memorizada con éxito!* 🧠\n\n"
                         f"👤 *Paciente:* {pending_inquiry.patient_name} (+{pending_inquiry.patient_phone})\n"
                         f"💾 *Aprendido en memoria:* Ante consultas sobre *\"{clean_question_display}\"*, responderé: _«{clean_answer}»_.\n\n"
-                        f"No volveré a consultarte por esto en el futuro."
+                        f"No volveré a consultarte por esto en el futuro.{remaining_note}"
                     )
                 await whatsapp.send_whatsapp_message(tenant.owner_phone, ack_msg)
                 return True, ack_msg
@@ -1272,21 +1418,40 @@ class TenantDispatcher:
                     if tenant.owner_phone:
                         if is_personal_case:
                             sec_alert = (
-                                f"📌 *TRÁMITE / RECLAMO PUNTUAL DE PACIENTE* 👩‍⚕️\n\n"
+                                f"📌 *TRÁMITE / RECLAMO PUNTUAL #{inquiry.id}* 👩‍⚕️\n\n"
                                 f"👤 *Paciente:* {p_name} (+{clean_phone})\n"
                                 f"💬 *Detalle:* \"{q_text}\"\n\n"
-                                f"👉 *Respondeme directamente a este mensaje con la respuesta.*\n"
+                                f"👉 *Deslizá sobre este mensaje para responderle* _(o escribí #{inquiry.id} tu respuesta)_.\n"
                                 f"Se la enviaré solo a este paciente _(no la memorizaré como regla general para otros)_."
                             )
                         else:
                             sec_alert = (
-                                f"❓ *CONSULTA DE PACIENTE PARA LA ADMINISTRACIÓN* 👩‍⚕️\n\n"
+                                f"❓ *CONSULTA DE PACIENTE #{inquiry.id}* 👩‍⚕️\n\n"
                                 f"👤 *Paciente:* {p_name} (+{clean_phone})\n"
                                 f"💬 *Preguntó:* \"{q_text}\"\n\n"
-                                f"👉 *Respondeme directamente a este mensaje con la respuesta.*\n"
+                                f"👉 *Deslizá sobre este mensaje para responderle* _(o escribí #{inquiry.id} tu respuesta)_.\n"
                                 f"Se la enviaré al paciente y la guardaré en mi memoria para nunca más consultar por esto."
                             )
                         await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=sec_alert)
+                        sent_wamid = whatsapp.get_last_sent_message_id()
+                        if sent_wamid:
+                            try:
+                                kb_map = json.loads(tenant.knowledge_base or "{}")
+                                if not isinstance(kb_map, dict):
+                                    kb_map = {}
+                                wamid_dict = kb_map.get("pending_inquiry_wamids")
+                                if not isinstance(wamid_dict, dict):
+                                    wamid_dict = {}
+                                wamid_dict[sent_wamid] = inquiry.id
+                                # Keep bounded to the most recent 50 entries
+                                if len(wamid_dict) > 50:
+                                    for old_k in list(wamid_dict.keys())[:-50]:
+                                        wamid_dict.pop(old_k, None)
+                                kb_map["pending_inquiry_wamids"] = wamid_dict
+                                tenant.knowledge_base = json.dumps(kb_map, ensure_ascii=False)
+                                db.commit()
+                            except Exception as wm_err:
+                                logger.warning(f"Error storing wamid mapping for inquiry #{inquiry.id}: {wm_err}")
                 except Exception as inq_err:
                     logger.error(f"Error parsing [CONSULTAR_ADMINISTRACION]: {inq_err}")
 

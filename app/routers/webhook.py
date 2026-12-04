@@ -99,6 +99,7 @@ async def receive_whatsapp_webhook(
     button_id = body.get("button_id") or body.get("interactive_button_id")
     is_incoming_voice = False
     recipient_phone_id = None
+    replied_to_msg_id = None
 
     # 0. Handle Official Meta WhatsApp Cloud API format (Production & Dashboard Test Tool)
     if body.get("object") == "whatsapp_business_account" or ("value" in body and isinstance(body.get("value"), dict) and "messages" in body["value"]):
@@ -162,6 +163,9 @@ async def receive_whatsapp_webhook(
                 PROCESSED_MESSAGE_IDS.pop()
 
         phone = incoming_meta_msg.get("from", "")
+        meta_ctx = incoming_meta_msg.get("context")
+        if isinstance(meta_ctx, dict) and meta_ctx.get("id"):
+            replied_to_msg_id = str(meta_ctx.get("id")).strip()
         if meta_contacts and isinstance(meta_contacts, list) and len(meta_contacts) > 0:
             contact_name = meta_contacts[0].get("profile", {}).get("name")
 
@@ -374,6 +378,10 @@ async def receive_whatsapp_webhook(
 
         # Incorporate quoted context if present
         context_data = first_msg.get("context", {}) if isinstance(first_msg.get("context"), dict) else {}
+        if not replied_to_msg_id:
+            q_id = context_data.get("quoted_id") or context_data.get("id")
+            if q_id:
+                replied_to_msg_id = str(q_id).strip()
         quoted = (
             context_data.get("quoted_content", {}).get("body")
             or context_data.get("body")
@@ -392,6 +400,8 @@ async def receive_whatsapp_webhook(
         message = data.get("message", {}).get("conversation", "") or ""
         ctx_info = data.get("message", {}).get("extendedTextMessage", {}).get("contextInfo", {})
         if ctx_info:
+            if not replied_to_msg_id and ctx_info.get("stanzaId"):
+                replied_to_msg_id = str(ctx_info.get("stanzaId")).strip()
             quoted_b = (
                 ctx_info.get("quotedMessage", {}).get("conversation")
                 or ctx_info.get("quotedMessage", {}).get("extendedTextMessage", {}).get("text")
@@ -420,6 +430,11 @@ async def receive_whatsapp_webhook(
             quoted_context = str(cand_q).strip()
             if quoted_context not in message:
                 message = f"{message} [En respuesta a: \"{quoted_context}\"]"
+
+    if not replied_to_msg_id:
+        direct_ctx_id = body.get("reply_to_message_id") or (body.get("context", {}).get("id") if isinstance(body.get("context"), dict) else None)
+        if direct_ctx_id:
+            replied_to_msg_id = str(direct_ctx_id).strip()
 
     clean_phone = "".join(filter(str.isdigit, str(phone)))
     if not clean_phone or not message:
@@ -471,11 +486,12 @@ async def receive_whatsapp_webhook(
         "receta lista", "receta cargada", "receta firmada", "receta subida", "cargar receta", "anotar receta", "anotá receta",
         "alertas silenciosas", "modo silencioso", "alertas en bloque", "silenciar alertas",
         "alertas inmediatas", "modo inmediato", "avisar todo", "alertas 1 a 1",
-        "estado alertas", "modo alertas"
+        "estado alertas", "modo alertas",
+        "consultas pendientes", "preguntas pendientes", "ver consultas"
     )
     is_tenant_secretary_cmd = (not is_explicit_boss_cmd) and (
         any(k in msg_lower_check for k in secretary_cmd_keywords)
-        or msg_lower_check in {"estado", "status", "receta", "alertas", "notificaciones"}
+        or msg_lower_check in {"estado", "status", "receta", "alertas", "notificaciones", "consultas", "pendientes"}
     )
 
     # Check if boss phone is owner of a tenant with a pending Organic RAG patient inquiry
@@ -676,7 +692,8 @@ async def receive_whatsapp_webhook(
             interactive_button_id=button_id,
             image_bytes=image_bytes,
             image_mime=image_mime,
-            force_patient_mode=is_boss_patient_sim
+            force_patient_mode=is_boss_patient_sim,
+            reply_to_message_id=replied_to_msg_id
         )
         if handled:
             return {"status": "success", "tenant": tenant.slug, "reply": tenant_reply}

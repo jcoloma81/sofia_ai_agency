@@ -11,6 +11,7 @@ from app.services.alerts import send_email_alert, build_meeting_html_email
 logger = logging.getLogger(__name__)
 
 _current_phone_number_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("_current_phone_number_id", default=None)
+_last_sent_message_id: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("_last_sent_message_id", default=None)
 
 def set_current_phone_id(phone_id: Optional[str]):
     """Sets the active Meta Phone Number ID for the current async task context."""
@@ -19,6 +20,10 @@ def set_current_phone_id(phone_id: Optional[str]):
 def get_current_phone_id() -> Optional[str]:
     """Returns the contextual Meta Phone Number ID, or falls back to Sofía's official line."""
     return _current_phone_number_id.get() or getattr(settings, "META_SOFIA_PHONE_NUMBER_ID", "1306573512540922")
+
+def get_last_sent_message_id() -> Optional[str]:
+    """Returns the WhatsApp message ID (wamid) returned by Meta/Whapi for the last sent message in this task."""
+    return _last_sent_message_id.get()
 
 def get_phone_candidates(phone: str) -> List[str]:
     """
@@ -86,6 +91,7 @@ async def _send_single_whatsapp_message(clean_phone: str, text: str, phone_numbe
     Sends a single chunk via Official Meta WhatsApp Cloud API (Primary Enterprise Gateway),
     or falls back to Whapi.Cloud, or simulation log.
     """
+    _last_sent_message_id.set(None)
     # 1. Official Meta WhatsApp Cloud API (Primary Enterprise Gateway)
     active_phone_id = phone_number_id or get_current_phone_id()
     if settings.META_ACCESS_TOKEN and active_phone_id:
@@ -106,6 +112,12 @@ async def _send_single_whatsapp_message(clean_phone: str, text: str, phone_numbe
                 async with httpx.AsyncClient(timeout=15.0) as client:
                     res = await client.post(meta_url, json=meta_payload, headers=meta_headers)
                     if res.status_code in [200, 201]:
+                        try:
+                            msgs = res.json().get("messages") or []
+                            if msgs and isinstance(msgs[0], dict) and msgs[0].get("id"):
+                                _last_sent_message_id.set(str(msgs[0]["id"]))
+                        except Exception:
+                            pass
                         logger.info(f"✅ Meta WhatsApp Cloud API message sent successfully to {target_phone}")
                         return True
                     else:
