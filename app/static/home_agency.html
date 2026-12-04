@@ -1383,7 +1383,7 @@
           <a href="/actualizador" class="btn-card-primary" style="background: linear-gradient(180deg, #10B981 0%, #059669 100%); color: #ffffff; border: none; box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);">
             Ver Detalles del Software →
           </a>
-          <a href="/descargar-actualizador" class="btn-card-direct">
+          <a href="#descargar-actualizador" rel="nofollow" class="btn-card-direct" onclick="descargarActualizadorHome(event)">
             Descargar Gratis (.ZIP) 1-Clic
           </a>
         </div>
@@ -1594,6 +1594,42 @@
   </a>
 
   <script>
+    async function descargarActualizadorHome(e) {
+      if (e) e.preventDefault();
+      try {
+        const ua = (navigator.userAgent || '').toLowerCase();
+        const so = (ua.includes('linux') && !ua.includes('android')) ? 'linux' : 'windows';
+        const tz = (Intl && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+        const lang = navigator.language || '';
+        const scr = (window.screen && window.screen.width && window.screen.height)
+          ? `${window.screen.width}x${window.screen.height}`
+          : '';
+        await Promise.race([
+          fetch('/api/licencias/registrar-descarga', {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Sap-Human-Click': '1'
+            },
+            body: JSON.stringify({
+              region: 'argentina',
+              so: so,
+              origen: 'home_card',
+              tz: tz,
+              lang: lang,
+              screen: scr,
+              webdriver: Boolean(navigator.webdriver)
+            })
+          }),
+          new Promise(resolve => setTimeout(resolve, 600))
+        ]);
+        window.location.href = `/descargar-actualizador?so=${so}&ui=1&t=${Date.now()}`;
+      } catch (err) {
+        window.location.href = `/descargar-actualizador?ui=1&t=${Date.now()}`;
+      }
+    }
+
     function toggleMenuMobile(e) {
       if (e) {
         e.stopPropagation();

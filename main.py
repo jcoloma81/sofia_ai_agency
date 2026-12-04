@@ -305,21 +305,25 @@ def serve_manual_actualizador():
     manual_path = os.path.join(os.path.dirname(__file__), "app", "static", "manual_actualizador.html")
     return FileResponse(manual_path)
 
-def es_bot_crawler(ua: str) -> bool:
-    """Detecta crawlers, bots de indexacion, librerias HTTP y scrapers automatizados."""
-    if not ua or len(ua.strip()) < 10:
-        return True
-    ua_l = ua.lower()
-    keywords = [
-        "bot", "crawl", "spider", "scraper", "scrape", "slurp", "headless",
-        "curl", "wget", "python", "aiohttp", "httpx", "urllib", "go-http",
-        "java", "ruby", "perl", "postman", "insomnia", "check_http", "censys",
-        "shodan", "netcraft", "duleno", "petalbot", "semrush", "ahrefs",
-        "bytespider", "yandex", "bingbot", "googlebot", "duckduckbot",
-        "baiduspider", "facebookexternalhit", "whatsapp", "telegrambot",
-        "uptimerobot", "render", "lighthouse", "archive.org", "screaming"
-    ]
-    return any(k in ua_l for k in keywords)
+from app.routers.licencias import (
+    es_bot_crawler,
+    resolver_paquete_actualizador,
+)
+
+@app.get("/robots.txt")
+def serve_robots_txt():
+    from fastapi.responses import PlainTextResponse
+    contenido = (
+        "User-agent: *\n"
+        "Disallow: /descargar-actualizador\n"
+        "Disallow: /descargar-actualizador-pro\n"
+        "Disallow: /descargar-actualizador-latam\n"
+        "Disallow: /descargar-actualizador-europa\n"
+        "Disallow: /api/\n"
+        "Disallow: /generador-movil\n"
+        "Disallow: /generador-licencias\n"
+    )
+    return PlainTextResponse(content=contenido, media_type="text/plain")
 
 @app.get("/descargar-actualizador")
 @app.get("/descargar-actualizador-pro")
@@ -330,51 +334,33 @@ def serve_descargar_actualizador(
     region: Optional[str] = None,
     so: Optional[str] = None,
     os_type: Optional[str] = None,
+    ui: Optional[str] = None,
     db: Session = Depends(get_db)
 ):
-    # Determinar si solicita versión Linux o Windows (Windows por defecto 98%)
+    # Determinar paquete regional y SO (Windows por defecto 98%)
     so_param = (so or os_type or "").lower()
-    es_linux = "linux" in so_param or "linux" in request.url.path
+    _, label_region, github_release_url = resolver_paquete_actualizador(
+        region=region,
+        so=so_param,
+        path_url=request.url.path,
+    )
 
-    # Determinar edición regional según la URL o parámetro
-    path_url = request.url.path
-    if "latam" in path_url or region == "latam":
-        target_filename = "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_LATAM_USD_LINUX.zip" if es_linux else "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_LATAM_USD.zip"
-        label_region = f"LATAM_USD_{'LINUX' if es_linux else 'WIN'}"
-    elif "europa" in path_url or region == "europa":
-        target_filename = "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_EUROPA_EUR_LINUX.zip" if es_linux else "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_EUROPA_EUR.zip"
-        label_region = f"EUROPA_EUR_{'LINUX' if es_linux else 'WIN'}"
+    # La telemetría comercial real ahora se registra exclusivamente vía POST /api/licencias/registrar-descarga
+    # al detectar un clic humano en el navegador. Los GET directos (crawlers/scanners con UA falsificado,
+    # scripts o enlaces sin interacción JS) siguen recibiendo el ZIP pero NO contaminan las métricas.
+    if ui == "1":
+        logger.info(f"📦 Redirigiendo descarga verificada desde UI ({label_region}) -> GitHub Releases")
     else:
-        target_filename = "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_LINUX.zip" if es_linux else "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0.zip"
-        label_region = f"ARGENTINA_{'LINUX' if es_linux else 'WIN'}"
-
-    # Registrar telemetría de descarga para Javier (exclusivamente para usuarios reales, filtrando bots)
-    ua = str(request.headers.get("user-agent", ""))[:250]
-    es_bot = es_bot_crawler(ua)
-
-    if not es_bot:
-        try:
-            client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown")
-            if "," in client_ip:
-                client_ip = client_ip.split(",")[0].strip()
-
-            log_descarga = ActualizadorDownloadLog(
-                ip=f"{client_ip} [{label_region}]",
-                user_agent=ua,
-                is_bot=False
-            )
-            db.add(log_descarga)
-            db.commit()
-            logger.info(f"📦 Descarga REAL registrada de Súper Actualizador PRO ({label_region}) desde IP: {client_ip}")
-        except Exception as e:
-            logger.warning(f"No se pudo registrar log de descarga (no bloqueante): {e}")
-            db.rollback()
-    else:
-        logger.info(f"🤖 Bot/Crawler detectado en descarga ({ua[:60]}), ignorado para métricas comerciales.")
+        ua = str(request.headers.get("user-agent", ""))[:100]
+        client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown")
+        if "," in client_ip:
+            client_ip = client_ip.split(",")[0].strip()
+        logger.info(
+            f"🤖 GET directo sin clic JS verificado ({label_region}, IP={client_ip}, UA={ua[:60]}) — redirigido sin sumar a métricas."
+        )
 
     # Redirección oficial de alta velocidad a GitHub Releases CDN (0 MB consumidos en Render, ancho de banda ilimitado)
     from fastapi.responses import RedirectResponse
-    github_release_url = f"https://github.com/jcoloma81/sofia_ai_agency/releases/download/v2.0/{target_filename}"
     return RedirectResponse(url=github_release_url, status_code=302)
 
 # Air Control — Redirección oficial a AirControlPro.net

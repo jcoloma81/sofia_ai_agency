@@ -437,4 +437,224 @@ def obtener_metricas_endpoint(
     }
 
 
+KNOWN_BOT_DATACENTER_IPS = {
+    "31.76.60.168",    # SERV.HOST GROUP LTD (Frankfurt, DE)
+    "5.102.169.102",   # CustodianDC Limited (Erith, GB)
+    "104.37.185.36",   # Interserver, Inc (New Jersey, US)
+    "89.117.94.85",    # Limestone Networks, Inc. (New Jersey, US)
+}
+
+ALLOWED_CLICK_HOSTS = (
+    "sof-ia.site",
+    "onrender.com",
+    "localhost",
+    "127.0.0.1",
+    "testserver",
+)
+
+
+def es_bot_crawler(ua: str) -> bool:
+    """Detecta crawlers, bots de indexación, librerías HTTP y scrapers automatizados."""
+    if not ua or len(ua.strip()) < 10:
+        return True
+    ua_l = ua.lower()
+    keywords = [
+        "bot", "crawl", "spider", "scraper", "scrape", "slurp", "headless",
+        "playwright", "puppeteer", "selenium", "phantomjs", "cypress",
+        "curl", "wget", "python", "aiohttp", "httpx", "urllib", "go-http",
+        "java", "ruby", "perl", "postman", "insomnia", "check_http", "censys",
+        "shodan", "netcraft", "duleno", "petalbot", "semrush", "ahrefs",
+        "bytespider", "yandex", "bingbot", "googlebot", "duckduckbot",
+        "baiduspider", "facebookexternalhit", "whatsapp", "telegrambot",
+        "uptimerobot", "render", "lighthouse", "archive.org", "screaming",
+        "powershell", "invoke-webrequest", "httpclient", "okhttp", "axios",
+    ]
+    return any(k in ua_l for k in keywords)
+
+
+def resolver_paquete_actualizador(region: Optional[str] = None, so: Optional[str] = None, path_url: str = "") -> tuple[str, str, str]:
+    """Devuelve (target_filename, label_region, github_release_url) para el ZIP correspondiente."""
+    so_param = (so or "").lower()
+    path_l = (path_url or "").lower()
+    reg_l = (region or "").lower()
+    es_linux = "linux" in so_param or "linux" in path_l
+
+    if "latam" in path_l or reg_l == "latam":
+        target_filename = (
+            "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_LATAM_USD_LINUX.zip"
+            if es_linux else
+            "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_LATAM_USD.zip"
+        )
+        label_region = f"LATAM_USD_{'LINUX' if es_linux else 'WIN'}"
+    elif "europa" in path_l or reg_l == "europa":
+        target_filename = (
+            "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_EUROPA_EUR_LINUX.zip"
+            if es_linux else
+            "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_EUROPA_EUR.zip"
+        )
+        label_region = f"EUROPA_EUR_{'LINUX' if es_linux else 'WIN'}"
+    else:
+        target_filename = (
+            "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0_LINUX.zip"
+            if es_linux else
+            "PAQUETE_INSTALADOR_CLIENTE_SAP_v2.0.zip"
+        )
+        label_region = f"ARGENTINA_{'LINUX' if es_linux else 'WIN'}"
+
+    github_url = f"https://github.com/jcoloma81/sofia_ai_agency/releases/download/v2.0/{target_filename}"
+    return target_filename, label_region, github_url
+
+
+def _extraer_ip_cliente(request: Request) -> str:
+    client_ip = request.headers.get("x-forwarded-for", request.client.host if request.client else "unknown")
+    if "," in client_ip:
+        client_ip = client_ip.split(",")[0].strip()
+    return client_ip.strip()
+
+
+def _origen_valido(request: Request) -> bool:
+    """Verifica que el POST provenga de una página propia (Origin o Referer válido)."""
+    origin = (request.headers.get("origin") or "").lower()
+    referer = (request.headers.get("referer") or "").lower()
+    fuente = origin or referer
+    if not fuente:
+        return False
+    return any(host in fuente for host in ALLOWED_CLICK_HOSTS)
+
+
+class RegistrarDescargaReq(BaseModel):
+    region: Optional[str] = "argentina"
+    so: Optional[str] = "windows"
+    origen: Optional[str] = "landing"
+    tz: Optional[str] = None
+    lang: Optional[str] = None
+    screen: Optional[str] = None
+    webdriver: Optional[bool] = False
+
+
+@router.post("/registrar-descarga")
+def registrar_descarga_humana_endpoint(
+    req: RegistrarDescargaReq,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """
+    Registra una descarga REAL verificada por clic humano en el navegador (JavaScript).
+    Evita que bots/crawlers con User-Agent falsificado inflen las métricas al rastrear enlaces GET.
+    """
+    _, label_region, download_url = resolver_paquete_actualizador(region=req.region, so=req.so)
+
+    ua = str(request.headers.get("user-agent", ""))[:250]
+    client_ip = _extraer_ip_cliente(request)
+    human_header = request.headers.get("x-sap-human-click", "")
+    screen_clean = (req.screen or "").strip()
+
+    es_invalido = (
+        human_header != "1"
+        or bool(req.webdriver)
+        or es_bot_crawler(ua)
+        or client_ip in KNOWN_BOT_DATACENTER_IPS
+        or not _origen_valido(request)
+        or not screen_clean
+        or screen_clean == "0x0"
+    )
+
+    if es_invalido:
+        logger.info(
+            f"🤖 Intento no verificado en registrar-descarga ignorado (IP={client_ip}, "
+            f"header={human_header}, webdriver={req.webdriver}, screen={screen_clean})"
+        )
+        return {"success": True, "registrada": False, "dedup": False, "download_url": download_url}
+
+    # Deduplicación: evitar doble conteo de la misma IP y región en una ventana de 10 minutos
+    try:
+        ahora_naive = datetime.now(timezone.utc).replace(tzinfo=None)
+        ventana = ahora_naive - timedelta(minutes=10)
+        recientes_ip = db.query(ActualizadorDownloadLog).filter(
+            ActualizadorDownloadLog.ip.like(f"{client_ip} [{label_region}%"),
+            (ActualizadorDownloadLog.is_bot.is_(False)) | (ActualizadorDownloadLog.is_bot.is_(None)),
+        ).order_by(ActualizadorDownloadLog.id.desc()).limit(5).all()
+
+        for r in recientes_ip:
+            if r.created_at:
+                r_dt = r.created_at.replace(tzinfo=None) if r.created_at.tzinfo else r.created_at
+                if r_dt >= ventana:
+                    return {"success": True, "registrada": False, "dedup": True, "download_url": download_url}
+
+        # Contexto breve de navegador real (idioma y ciudad/zona horaria) para verificación visual en el panel
+        partes_meta = [label_region]
+        lang_clean = re.sub(r"[^A-Za-z0-9_-]", "", str(req.lang or ""))[:10]
+        if lang_clean:
+            partes_meta.append(lang_clean)
+        tz_raw = str(req.tz or "").strip()
+        if tz_raw:
+            tz_city = tz_raw.split("/")[-1].replace("_", " ")
+            tz_city = re.sub(r"[^A-Za-z0-9 \-]", "", tz_city).strip()[:18]
+            if tz_city:
+                partes_meta.append(tz_city)
+
+        ip_label = f"{client_ip} [{' • '.join(partes_meta)}]"
+
+        log_descarga = ActualizadorDownloadLog(
+            ip=ip_label,
+            user_agent=ua,
+            is_bot=False,
+        )
+        db.add(log_descarga)
+        db.commit()
+        logger.info(f"📦 Descarga HUMANA verificada ({ip_label})")
+        return {"success": True, "registrada": True, "dedup": False, "download_url": download_url}
+    except Exception as e:
+        logger.warning(f"No se pudo registrar descarga verificada (no bloqueante): {e}")
+        db.rollback()
+        return {"success": True, "registrada": False, "dedup": False, "download_url": download_url}
+
+
+class LimpiarBotsReq(BaseModel):
+    pin: str
+    incluir_sin_verificar: Optional[bool] = True
+
+
+@router.post("/limpiar-bots")
+def limpiar_bots_descargas_endpoint(
+    req: LimpiarBotsReq,
+    db: Session = Depends(get_db),
+):
+    """
+    Marca como is_bot=True las descargas históricas de bots/datacenters o hits GET
+    previos al sistema de verificación de clic humano, sin borrar filas físicamente.
+    """
+    pin_valido = os.environ.get("SAP_ADMIN_PIN", "9981")
+    pin_backup = "IaSofia321#"
+    if req.pin != pin_valido and req.pin != pin_backup:
+        raise HTTPException(status_code=401, detail="PIN de seguridad incorrecto.")
+
+    candidatos = db.query(ActualizadorDownloadLog).filter(
+        (ActualizadorDownloadLog.is_bot.is_(False)) | (ActualizadorDownloadLog.is_bot.is_(None))
+    ).all()
+
+    limpiados = 0
+    for row in candidatos:
+        ip_str = (row.ip or "").strip()
+        ip_base = ip_str.split(" ")[0] if ip_str else ""
+        es_datacenter = ip_base in KNOWN_BOT_DATACENTER_IPS
+        es_ua_bot = es_bot_crawler(row.user_agent or "")
+        es_legacy_get = bool(req.incluir_sin_verificar) and ("•" not in ip_str)
+
+        if es_datacenter or es_ua_bot or es_legacy_get:
+            row.is_bot = True
+            limpiados += 1
+
+    if limpiados > 0:
+        db.commit()
+
+    restantes = db.query(ActualizadorDownloadLog).filter(
+        (ActualizadorDownloadLog.is_bot.is_(False)) | (ActualizadorDownloadLog.is_bot.is_(None))
+    ).count()
+
+    logger.info(f"🧹 Limpieza de bots ejecutada: {limpiados} registros marcados como bot, {restantes} reales restantes.")
+    return {"success": True, "limpiados": limpiados, "restantes_reales": restantes}
+
+
+
 

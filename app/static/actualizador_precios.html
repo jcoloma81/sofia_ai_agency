@@ -1269,7 +1269,7 @@
         </div>
 
         <div style="display:flex; flex-direction:column; gap:10px; width:100%; margin-bottom:4px;">
-          <a href="/descargar-actualizador" id="btnDownloadMain" class="btn-download-main" onclick="abrirModalDescarga(event)">
+          <a href="#descargar" rel="nofollow" id="btnDownloadMain" class="btn-download-main" onclick="abrirModalDescarga(event)">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span id="btnDownloadText">Descargar Súper Actualizador PRO (Edición Argentina)</span>
           </a>
@@ -1681,7 +1681,7 @@
               </li>
             </ul>
           </div>
-          <a href="/descargar-actualizador" class="btn-download-main btnDownloadDynamic" style="padding: 12px; font-size: 14px; text-decoration: none; justify-content: center;" onclick="abrirModalDescarga(event)">
+          <a href="#descargar" rel="nofollow" class="btn-download-main btnDownloadDynamic" style="padding: 12px; font-size: 14px; text-decoration: none; justify-content: center;" onclick="abrirModalDescarga(event)">
             Descargar y Probar Gratis
           </a>
         </div>
@@ -1726,7 +1726,7 @@
               </li>
             </ul>
           </div>
-          <a href="/descargar-actualizador" class="btn-download-main btnDownloadDynamic" style="padding: 12px; font-size: 14px; text-decoration: none; justify-content: center; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);" onclick="abrirModalDescarga(event)">
+          <a href="#descargar" rel="nofollow" class="btn-download-main btnDownloadDynamic" style="padding: 12px; font-size: 14px; text-decoration: none; justify-content: center; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);" onclick="abrirModalDescarga(event)">
             Descargar y Probar Gratis
           </a>
         </div>
@@ -1864,7 +1864,7 @@
           <span id="btnModalText">Descargar y Solicitar Asistencia Técnica</span>
         </button>
 
-        <a href="/descargar-actualizador" id="linkDescargaDirectaModal" onclick="cerrarModalDescarga()" style="text-align:center; font-size:12px; color:#9ca3af; text-decoration:none; padding:8px; display:block;">
+        <a href="#descargar-directo" rel="nofollow" id="linkDescargaDirectaModal" onclick="descargarDirectoSinSoporte(event)" style="text-align:center; font-size:12px; color:#9ca3af; text-decoration:none; padding:8px; display:block;">
           O descargar directamente sin asistencia técnica →
         </a>
       </div>
@@ -2022,11 +2022,8 @@
       const linkModal = document.getElementById('linkDescargaDirectaModal');
       const metaContainer = document.getElementById('downloadMetaContainer');
 
-      const soQuery = (soActual === 'linux' ? '?so=linux' : '?so=windows') + '&t=' + Date.now();
-      const finalUrl = data.url + soQuery;
-
-      if (btnMain) btnMain.href = finalUrl;
-      if (linkModal) linkModal.href = finalUrl;
+      if (btnMain) btnMain.href = '#descargar';
+      if (linkModal) linkModal.href = '#descargar-directo';
 
       if (soActual === 'linux') {
         if (btnText) btnText.textContent = `${data.btnText} (Linux)`;
@@ -2192,12 +2189,53 @@
       document.getElementById('modalDescargaSoporte').style.display = 'none';
     }
 
+    async function registrarDescargaHumana(origen) {
+      try {
+        const tz = (Intl && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : '';
+        const lang = navigator.language || '';
+        const scr = (window.screen && window.screen.width && window.screen.height)
+          ? `${window.screen.width}x${window.screen.height}`
+          : '';
+        await Promise.race([
+          fetch('/api/licencias/registrar-descarga', {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Sap-Human-Click': '1'
+            },
+            body: JSON.stringify({
+              region: regionActual || 'argentina',
+              so: soActual || 'windows',
+              origen: origen || 'landing',
+              tz: tz,
+              lang: lang,
+              screen: scr,
+              webdriver: Boolean(navigator.webdriver)
+            })
+          }),
+          new Promise(resolve => setTimeout(resolve, 600))
+        ]);
+      } catch (err) {
+        console.error('Error registrando telemetría de descarga:', err);
+      }
+    }
+
+    async function descargarDirectoSinSoporte(e) {
+      if (e) e.preventDefault();
+      const baseUrl = REGIONES[regionActual] ? REGIONES[regionActual].url : '/descargar-actualizador';
+      const targetUrl = baseUrl + (soActual === 'linux' ? '?so=linux' : '?so=windows') + '&ui=1&t=' + Date.now();
+      await registrarDescargaHumana('landing_modal_directo');
+      cerrarModalDescarga();
+      window.location.href = targetUrl;
+    }
+
     async function confirmarDescargaConSoporte() {
       const comercio = document.getElementById('landingNombreComercio').value.trim();
       const whatsapp = document.getElementById('landingWhatsapp').value.trim();
       const btn = document.getElementById('btnDescargarConSoporte');
       const baseUrl = REGIONES[regionActual] ? REGIONES[regionActual].url : '/descargar-actualizador';
-      const targetUrl = baseUrl + (soActual === 'linux' ? '?so=linux' : '?so=windows') + '&t=' + Date.now();
+      const targetUrl = baseUrl + (soActual === 'linux' ? '?so=linux' : '?so=windows') + '&ui=1&t=' + Date.now();
 
       if (whatsapp && whatsapp.length >= 6) {
         btn.textContent = 'Registrando solicitud...';
@@ -2217,6 +2255,7 @@
         }
       }
 
+      await registrarDescargaHumana('landing_modal_soporte');
       window.location.href = targetUrl;
       setTimeout(() => {
         cerrarModalDescarga();
