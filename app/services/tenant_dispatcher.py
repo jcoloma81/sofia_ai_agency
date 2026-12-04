@@ -487,8 +487,10 @@ class TenantDispatcher:
                 return True, reply
 
             # K. RAG Orgánico (Human-in-the-Loop): Check for pending patient inquiry
+            # Defense-in-depth: never forward slash/hashtag system commands (e.g. '#demo ...') to patients!
+            is_system_cmd_guard = msg_clean.strip().startswith("#") or msg_clean.strip().startswith("/") or msg_lower.startswith("demo ")
             from app.models.tenant import TenantInquiry
-            pending_inquiry = db.query(TenantInquiry).filter(
+            pending_inquiry = None if is_system_cmd_guard else db.query(TenantInquiry).filter(
                 TenantInquiry.tenant_id == tenant.id,
                 TenantInquiry.status == "pending_secretary"
             ).order_by(TenantInquiry.id.desc()).first()

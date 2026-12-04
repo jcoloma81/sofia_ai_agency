@@ -5,7 +5,7 @@ import unicodedata
 from typing import Optional, Tuple, Dict, Any, List
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
-from app.models.tenant import Tenant, TenantSession, Appointment, MembershipPayment, WaitlistEntry
+from app.models.tenant import Tenant, TenantSession, Appointment, MembershipPayment, WaitlistEntry, TenantInquiry
 from app.services import whatsapp
 from app.config.settings import settings
 
@@ -787,6 +787,11 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
         db.query(TenantSession).filter(
             TenantSession.tenant_slug == tenant.slug
         ).delete(synchronize_session=False)
+
+        cleaned_inquiries = db.query(TenantInquiry).filter(
+            TenantInquiry.tenant_id == tenant.id,
+            TenantInquiry.status == "pending_secretary"
+        ).update({"status": "closed_demo"}, synchronize_session=False)
 
         db.commit()
         return {

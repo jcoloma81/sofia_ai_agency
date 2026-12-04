@@ -446,6 +446,16 @@ async def receive_whatsapp_webhook(
             button_id.strip().lower() in template_btn_texts
         )) or (msg_lower_check in template_btn_texts)
     )
+    # Explicit Boss/Demo commands must ALWAYS reach Boss Mode — never intercepted by pending secretary inquiries or tenant simulation
+    is_explicit_boss_cmd = (
+        msg_lower_check.startswith("#demo")
+        or msg_lower_check.startswith("demo ")
+        or msg_lower_check in {
+            "demo", "demo reset", "reset demo", "demo status",
+            "salir de demo", "terminar demo", "fin demo", "modo jefe"
+        }
+    )
+
     # Also allow clinic secretary commands when boss phone is configured as a Tenant's owner_phone
     secretary_cmd_keywords = (
         "agenda de mañana", "agenda mañana", "ver agenda", "turnos de mañana", "turnos mañana",
@@ -458,13 +468,19 @@ async def receive_whatsapp_webhook(
         "recetas", "ver recetas", "pedidos de recetas", "pedidos de receta", "recetas de hoy", "recetas pendientes",
         "lista de recetas", "recetas pami", "recetas listas", "recetas cargadas", "recetas ya listas", "recetas firmadas",
         "recetas subidas", "listas las recetas", "lista la receta", "cargadas las recetas", "cargada la receta",
-        "receta lista", "receta cargada", "receta firmada", "receta subida", "cargar receta", "anotar receta", "anotá receta"
+        "receta lista", "receta cargada", "receta firmada", "receta subida", "cargar receta", "anotar receta", "anotá receta",
+        "alertas silenciosas", "modo silencioso", "alertas en bloque", "silenciar alertas",
+        "alertas inmediatas", "modo inmediato", "avisar todo", "alertas 1 a 1",
+        "estado alertas", "modo alertas"
     )
-    is_tenant_secretary_cmd = any(k in msg_lower_check for k in secretary_cmd_keywords) or msg_lower_check in {"estado", "status", "receta"}
+    is_tenant_secretary_cmd = (not is_explicit_boss_cmd) and (
+        any(k in msg_lower_check for k in secretary_cmd_keywords)
+        or msg_lower_check in {"estado", "status", "receta", "alertas", "notificaciones"}
+    )
 
     # Check if boss phone is owner of a tenant with a pending Organic RAG patient inquiry
     has_pending_secretary_inquiry = False
-    if is_boss_number(clean_phone) and not is_tenant_secretary_cmd:
+    if is_boss_number(clean_phone) and not is_tenant_secretary_cmd and not is_explicit_boss_cmd:
         try:
             from app.models.tenant import TenantInquiry
             boss_phone_variants = [clean_phone]
@@ -491,7 +507,7 @@ async def receive_whatsapp_webhook(
     # Check if boss is explicitly targeting a tenant via hashtag (e.g. #alvear, #clinica_alvear) or in patient simulation
     is_boss_tenant_override = False
     is_boss_patient_sim = False
-    if is_boss_number(clean_phone):
+    if is_boss_number(clean_phone) and not is_explicit_boss_cmd:
         boss_rec = db.query(Prospect).filter(Prospect.phone == clean_phone).first()
         first_w = msg_lower_check.split()[0] if msg_lower_check else ""
         
