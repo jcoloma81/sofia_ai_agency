@@ -33,9 +33,9 @@ def build_email_content(merchant_name: str, contact_name: Optional[str] = None) 
 
 Te escribo porque encontré {comercio_ref} en Google Maps y quería hacerte una consulta rápida: ¿cómo se están manejando hoy cuando los distribuidores o mayoristas les mandan listas en Excel o PDF con aumentos de precios?
 
-Desarrollamos un software para Windows (Súper Actualizador PRO) pensado para comercios y distribuidores: subís la lista tal cual te la manda el mayorista y, según la cantidad de filas de tu Excel o PDF, puede actualizar tu lista en menos de 10 segundos con tus márgenes de ganancia, además de comparar entre varios proveedores para saber quién vende más barato cada artículo y exportar tu lista a cada proveedor lista con cada pedido (esto es lo más potente del Actualizador PRO). Te hace ahorrar tiempo y dinero para que siempre compres al más barato y no pases horas actualizando precios.
+Desarrollamos un software privado que corre directo en tu computadora (Windows o Linux), sin abonos mensuales (Súper Actualizador PRO), pensado para comercios y distribuidoras: subís la lista tal cual te la manda el mayorista y en minutos actualizás tus precios con descuentos escalonados, IVA y tus márgenes de ganancia. Además, compara varios proveedores a la vez para detectar quién tiene cada artículo más barato y te arma los pedidos de compra en Excel ya separados para cada proveedor (esto es lo más potente del Actualizador PRO). Te ahorra horas de trabajo manual y plata en cada compra.
 
-Podés probar el sistema durante 7 días en tu computadora para conocer el software y familiarizarte con las 4 pestañas:
+Podés descargar la Demo Libre y probarlo hoy mismo en tu computadora con tus propias listas reales (sin tarjeta ni registro) para conocer sus 3 herramientas (Actualizador Masivo, Comparador de Proveedores y Radar de Precios):
 https://sof-ia.site/actualizador
 
 También podés entrar a nuestra página de Instagram para ver las demos:
@@ -62,9 +62,9 @@ Web: https://sof-ia.site/actualizador
   
   <p>Te escribo porque encontré <strong>{comercio_ref}</strong> en Google Maps y quería hacerte una consulta rápida: ¿cómo se están manejando hoy cuando los distribuidores o mayoristas les mandan listas en Excel o PDF con aumentos de precios?</p>
 
-  <p>Desarrollamos un software para Windows (<strong>Súper Actualizador PRO</strong>) pensado para comercios y distribuidores: subís la lista tal cual te la manda el mayorista y, según la cantidad de filas de tu Excel o PDF, puede actualizar tu lista en menos de 10 segundos con tus márgenes de ganancia, además de comparar entre varios proveedores para saber quién vende más barato cada artículo y exportar tu lista a cada proveedor lista con cada pedido (esto es lo más potente del Actualizador PRO). Te hace ahorrar tiempo y dinero para que siempre compres al más barato y no pases horas actualizando precios.</p>
+  <p>Desarrollamos un software privado que corre directo en tu computadora (Windows o Linux), sin abonos mensuales (<strong>Súper Actualizador PRO</strong>), pensado para comercios y distribuidoras: subís la lista tal cual te la manda el mayorista y en minutos actualizás tus precios con descuentos escalonados, IVA y tus márgenes de ganancia. Además, compara varios proveedores a la vez para detectar quién tiene cada artículo más barato y te arma los pedidos de compra en Excel ya separados para cada proveedor (esto es lo más potente del Actualizador PRO). Te ahorra horas de trabajo manual y plata en cada compra.</p>
 
-  <p>Podés probar el sistema durante 7 días en tu computadora para conocer el software y familiarizarte con las 4 pestañas:<br>
+  <p>Podés descargar la <strong>Demo Libre</strong> y probarlo hoy mismo en tu computadora con tus propias listas reales (sin tarjeta ni registro) para conocer sus 3 herramientas (Actualizador Masivo, Comparador de Proveedores y Radar de Precios):<br>
   <a href="https://sof-ia.site/actualizador" style="color: #0f766e;">https://sof-ia.site/actualizador</a></p>
 
   <p>También podés entrar a nuestra página de Instagram para ver las demos:<br>
@@ -196,17 +196,18 @@ def run_email_campaign(
     try:
         leads = db.query(Prospect).filter(
             Prospect.campaign == "actualizador_pro",
+            Prospect.status == "pending",
             Prospect.email != None,
             Prospect.email != ""
         ).order_by(Prospect.id.asc()).limit(limit).all()
 
         if not leads:
-            print("ℹ️ No hay prospectos con email en la campaña 'actualizador_pro'.")
+            print("ℹ️ No hay prospectos pendientes con email en la campaña 'actualizador_pro'.")
             return
 
         print("=" * 75)
         print("🚀 DESPACHADOR OFICIAL DE EMAIL B2B (Súper Actualizador PRO)")
-        print(f"🎯 Total a procesar: {len(leads)} comercios con email")
+        print(f"🎯 Total a procesar: {len(leads)} comercios con email (estado: pending)")
         print(f"📧 Motor de envío: {engine.upper()} (Auto-routing activo)")
         print(f"⏱️ Intervalo entre envíos: {delay_seconds}s | Modo Dry-Run: {dry_run}")
         print("=" * 75)
@@ -228,9 +229,13 @@ def run_email_campaign(
 
             success = send_email_smart(target_email, subj, plain, html_payload, engine=engine)
             if success:
+                lead.status = "email_contacted"
                 lead.updated_at = datetime.now(timezone.utc)
+                now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+                note_entry = f"Email enviado ({now_str})"
+                lead.notes = f"{lead.notes} | {note_entry}" if lead.notes else note_entry
                 db.commit()
-                print(f"   ✅ Email enviado con éxito a {target_email}.")
+                print(f"   ✅ Email enviado con éxito a {target_email}. Estado actualizado a 'email_contacted'.")
                 sent_count += 1
             else:
                 error_count += 1
