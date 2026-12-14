@@ -896,7 +896,7 @@ class TenantDispatcher:
             prompt_msg = (
                 "💬 *Prueba de Atención 24/7 y Límites de Seguridad*\n\n"
                 "Preguntame lo que quieras como si fueras un paciente de *Centro Médico Demo*. Dos buenas pruebas:\n\n"
-                "• *Dato oficial:* _\"¿Atienden IOSPER y qué días está el Dr. Morales?\"_\n"
+                "• *Dato oficial:* _\"¿Atienden OSER y qué días está el Dr. Morales?\"_\n"
                 "• *Pregunta fuera de base (para ver cómo Sofía NO inventa):* _\"¿Hacen electrocardiogramas a domicilio?\"_\n\n"
                 "Mandame tu pregunta ahora _(o escribí *menu* cuando quieras volver)_:"
             )
@@ -1866,7 +1866,7 @@ Debes clasificar la acción y responder estrictamente un JSON válido con esta e
   "doctor_or_service": "profesional o servicio",
   "date_time_str": "descripción de fecha y hora (ej: jueves 16:00 hs)",
   "alternative_day_str": "día u opción sugerida para reprogramar (ej: el jueves, próximo día de atención)",
-  "insurance": "PAMI, Iosper, OSECAC, Particular u otra obra social",
+  "insurance": "PAMI, OSER, OSECAC, Particular u otra obra social",
   "affiliate_number": "número de carnet/afiliado o DNI si se menciona",
   "medications": "nombre y dosis de los medicamentos solicitados",
   "reply_to_owner": "Mensaje cordial y ejecutivo confirmando el cambio exacto realizado en el sistema."
@@ -1937,7 +1937,7 @@ Debes clasificar la acción y responder estrictamente un JSON válido con esta e
                 parsed = {
                     "action": "CREATE_PRESCRIPTION",
                     "patient_or_member_name": p_name_found,
-                    "insurance": "PAMI" if "pami" in msg_lower else ("Iosper" if "iosper" in msg_lower else "Particular"),
+                    "insurance": "PAMI" if "pami" in msg_lower else ("OSER" if ("oser" in msg_lower or "iosper" in msg_lower) else "Particular"),
                     "medications": "Medicación según indicación",
                     "phone": "5493434000000"
                 }

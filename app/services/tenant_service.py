@@ -75,13 +75,13 @@ class TenantService:
             "profesional": "Dr. Martín Morales (Clínica Médica / PAMI), Dra. Laura Gómez (Cardiología) y Dr. Lucas Pereyra (Odontología)",
             "especialidad": "Clínica Médica (PAMI), Cardiología y Odontología",
             "profesionales": [
-                "Dr. Martín Morales — Clínica Médica (PAMI, IOSPER, OSECAC, OSDE, Swiss Medical y Particular). Atiende lunes, miércoles y viernes de 8:30 a 12:30 hs, y martes y jueves de 15:00 a 19:30 hs.",
-                "Dra. Laura Gómez — Cardiología (IOSPER, OSDE, Swiss Medical, OSECAC y Particular). Atiende lunes, miércoles y viernes de 15:00 a 19:30 hs.",
-                "Dr. Lucas Pereyra — Odontología General (IOSPER, OSDE y Particular). Atiende martes, miércoles y jueves de 9:00 a 13:00 hs."
+                "Dr. Martín Morales — Clínica Médica (PAMI, OSER [ex IOSPER], OSECAC, OSDE, Swiss Medical y Particular). Atiende lunes, miércoles y viernes de 8:30 a 12:30 hs, y martes y jueves de 15:00 a 19:30 hs.",
+                "Dra. Laura Gómez — Cardiología (OSER [ex IOSPER], OSDE, Swiss Medical, OSECAC y Particular). Atiende lunes, miércoles y viernes de 15:00 a 19:30 hs.",
+                "Dr. Lucas Pereyra — Odontología General (OSER [ex IOSPER], OSDE y Particular). Atiende martes, miércoles y jueves de 9:00 a 13:00 hs."
             ],
             "obras_sociales": [
                 "PAMI (Clínica Médica con credencial digital o plástica y DNI)",
-                "IOSPER",
+                "OSER (Obra Social de Entre Ríos, ex IOSPER)",
                 "OSECAC",
                 "OSDE",
                 "Swiss Medical",
@@ -89,7 +89,7 @@ class TenantService:
             ],
             "atencion_pami": "Sí, el Dr. Martín Morales atiende por PAMI (Clínica Médica). Se solicita concurrir con credencial de afiliado y DNI vigente.",
             "recetas_y_farmacia": (
-                "Para renovar recetas crónicas o consultar recetas electrónicas (PAMI, IOSPER, OSECAC, prepagas o particular), "
+                "Para renovar recetas crónicas o consultar recetas electrónicas (PAMI, OSER, OSECAC, prepagas o particular), "
                 "el paciente puede pedirlo directamente por este WhatsApp indicando Nombre, DNI o número de afiliado, Obra Social y Medicación. "
                 "Una vez cargada por el profesional, secretaría avisa automáticamente por WhatsApp."
             ),
@@ -123,7 +123,7 @@ class TenantService:
             db.commit()
             db.refresh(tenant)
             logger.info("✨ Auto-seeded public self-guided showroom tenant: demo_centro_medico")
-        elif not tenant.active or "self_guided_demo" not in (tenant.modules_enabled or ""):
+        elif not tenant.active or "self_guided_demo" not in (tenant.modules_enabled or "") or "OSER" not in (tenant.knowledge_base or ""):
             tenant.active = True
             tenant.is_paused = False
             tenant.owner_phone = ""
@@ -605,7 +605,7 @@ LÍMITES ESTRICTOS (QUÉ TENÉS PROHIBIDO HACER):
 
         default_os = obras_sociales or [
             "PAMI (Atención integral a jubilados y pensionados)",
-            "Iosper",
+            "OSER (ex IOSPER)",
             "OSECAC",
             "Particular con reintegro",
             "Obras Sociales principales y prepagas"
