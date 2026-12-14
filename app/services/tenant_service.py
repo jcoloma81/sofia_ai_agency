@@ -21,6 +21,119 @@ class TenantService:
     manages brand headers, session state, and tenant knowledge bases.
     """
 
+    PUBLIC_DEMO_SLUG = "demo_centro_medico"
+
+    @staticmethod
+    def is_self_guided_demo(tenant: Optional[Tenant]) -> bool:
+        if not tenant:
+            return False
+        if (tenant.slug or "").lower().strip() == TenantService.PUBLIC_DEMO_SLUG:
+            return True
+        mods = (tenant.modules_enabled or "").lower()
+        return "self_guided_demo" in mods
+
+    @staticmethod
+    def _strip_accents(text: str) -> str:
+        norm = unicodedata.normalize("NFKD", text or "")
+        return "".join(c for c in norm if not unicodedata.combining(c))
+
+    @staticmethod
+    def is_public_demo_trigger(message_text: str) -> bool:
+        """
+        Detects messages originating from the public 1-click demo link (sof-ia.site/demo-sofia)
+        without interfering with Boss commands (#demo ..., demo ...).
+        """
+        raw = (message_text or "").strip()
+        if not raw:
+            return False
+        low = TenantService._strip_accents(raw).lower().strip()
+        if low.startswith("#demo") or low.startswith("demo ") or low == "demo":
+            return False
+        triggers = (
+            "probar la demo de centro medico",
+            "probar demo de centro medico",
+            "demo de centro medico",
+            "demo centro medico",
+            "demo_centro_medico",
+            "quiero probar la demo de sofia",
+            "quiero probar la demo",
+            "probar la demo sofia",
+            "probar sofia centro medico",
+        )
+        return any(t in low for t in triggers)
+
+    @staticmethod
+    def ensure_public_centro_medico_demo(db: Session) -> Tenant:
+        """
+        Auto-seeds or fetches the evergreen self-guided showroom tenant (`demo_centro_medico`).
+        Owner phone is intentionally empty so public tester traffic never pollutes
+        Javier's secretary queue or Modo Jefe routing.
+        """
+        tenant = db.query(Tenant).filter(Tenant.slug == TenantService.PUBLIC_DEMO_SLUG).first()
+        kb_data = {
+            "clinica": "Centro Médico Demo",
+            "profesional": "Dr. Martín Morales (Clínica Médica / PAMI), Dra. Laura Gómez (Cardiología) y Dr. Lucas Pereyra (Odontología)",
+            "especialidad": "Clínica Médica (PAMI), Cardiología y Odontología",
+            "profesionales": [
+                "Dr. Martín Morales — Clínica Médica (PAMI, IOSPER, OSECAC, OSDE, Swiss Medical y Particular). Atiende lunes, miércoles y viernes de 8:30 a 12:30 hs, y martes y jueves de 15:00 a 19:30 hs.",
+                "Dra. Laura Gómez — Cardiología (IOSPER, OSDE, Swiss Medical, OSECAC y Particular). Atiende lunes, miércoles y viernes de 15:00 a 19:30 hs.",
+                "Dr. Lucas Pereyra — Odontología General (IOSPER, OSDE y Particular). Atiende martes, miércoles y jueves de 9:00 a 13:00 hs."
+            ],
+            "obras_sociales": [
+                "PAMI (Clínica Médica con credencial digital o plástica y DNI)",
+                "IOSPER",
+                "OSECAC",
+                "OSDE",
+                "Swiss Medical",
+                "Particular"
+            ],
+            "atencion_pami": "Sí, el Dr. Martín Morales atiende por PAMI (Clínica Médica). Se solicita concurrir con credencial de afiliado y DNI vigente.",
+            "recetas_y_farmacia": (
+                "Para renovar recetas crónicas o consultar recetas electrónicas (PAMI, IOSPER, OSECAC, prepagas o particular), "
+                "el paciente puede pedirlo directamente por este WhatsApp indicando Nombre, DNI o número de afiliado, Obra Social y Medicación. "
+                "Una vez cargada por el profesional, secretaría avisa automáticamente por WhatsApp."
+            ),
+            "horarios": "Lunes a Viernes de 8:30 a 12:30 hs y de 15:00 a 19:30 hs",
+            "direccion": "Av. Ramírez 2450, Paraná (Centro Médico Demo)",
+            "modalidad_gestion": "Atención 24/7 por WhatsApp: consultas oficiales, recordatorios con rescate de huecos, pedidos ordenados de recetas y derivación segura a secretaría.",
+            "notificaciones_secretaria": {
+                "alertar_confirmacion": False,
+                "alertar_recetas": False,
+                "espejo_vivo": False
+            }
+        }
+        branding = "🏥 *CENTRO MÉDICO DEMO*\n_Demo Interactiva · Sofía AI_\n"
+        modules_json = json.dumps(["turnos_rellena_huecos", "recordatorios", "recetas_digitales", "faq", "self_guided_demo"])
+
+        if not tenant:
+            tenant = Tenant(
+                slug=TenantService.PUBLIC_DEMO_SLUG,
+                name="Centro Médico Demo",
+                business_type="salud",
+                owner_name="Equipo Médico Demo",
+                owner_phone="",
+                branding_header=branding,
+                deep_link_keyword="Demo_Centro_Medico",
+                modules_enabled=modules_json,
+                knowledge_base=json.dumps(kb_data, ensure_ascii=False),
+                active=True,
+                is_paused=False
+            )
+            db.add(tenant)
+            db.commit()
+            db.refresh(tenant)
+            logger.info("✨ Auto-seeded public self-guided showroom tenant: demo_centro_medico")
+        elif not tenant.active or "self_guided_demo" not in (tenant.modules_enabled or ""):
+            tenant.active = True
+            tenant.is_paused = False
+            tenant.owner_phone = ""
+            tenant.modules_enabled = modules_json
+            tenant.branding_header = branding
+            tenant.knowledge_base = json.dumps(kb_data, ensure_ascii=False)
+            db.commit()
+            db.refresh(tenant)
+        return tenant
+
     @staticmethod
     def get_tenant_by_slug(db: Session, slug: str) -> Optional[Tenant]:
         return db.query(Tenant).filter(Tenant.slug == slug.lower().strip(), Tenant.active == True).first()
@@ -42,6 +155,12 @@ class TenantService:
         clean_phone = "".join(filter(str.isdigit, phone))
         msg_upper = message_text.strip().upper()
         msg_lower = message_text.strip().lower()
+
+        # 0. Self-guided 1-click public showroom demo (sof-ia.site/demo-sofia)
+        if TenantService.is_public_demo_trigger(message_text):
+            demo_tenant = TenantService.ensure_public_centro_medico_demo(db)
+            TenantService.set_active_session(db, clean_phone, demo_tenant.slug)
+            return demo_tenant, message_text
 
         # 1. Check explicit hashtags or deep link keywords (with underscores or spaces)
         all_tenants = db.query(Tenant).filter(Tenant.active == True).all()

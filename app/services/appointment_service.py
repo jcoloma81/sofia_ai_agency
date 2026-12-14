@@ -791,7 +791,7 @@ class AppointmentService:
 
         for apt in apts_24h:
             tenant = apt.tenant
-            if not tenant or getattr(tenant, "is_paused", False):
+            if not tenant or getattr(tenant, "is_paused", False) or tenant_service.is_self_guided_demo(tenant):
                 continue
 
             date_str = format_appointment_datetime(apt.appointment_date)
@@ -1150,7 +1150,7 @@ class AppointmentService:
         tenants = query.all()
         sent_count = 0
         for t in tenants:
-            if getattr(t, "is_paused", False):
+            if getattr(t, "is_paused", False) or tenant_service.is_self_guided_demo(t):
                 continue
             if t.owner_phone:
                 ok = await AppointmentService.send_secretary_pre_cutoff_report(db, t.id)
@@ -1178,6 +1178,8 @@ class AppointmentService:
         tenants = query.all()
         total_cancelled = 0
         for t in tenants:
+            if tenant_service.is_self_guided_demo(t):
+                continue
             c = await AppointmentService.execute_cutoff_auto_cancellations(db, t.id)
             total_cancelled += c
         return {"tenants_processed": len(tenants), "appointments_cancelled": total_cancelled}
@@ -1292,7 +1294,7 @@ class AppointmentService:
         tenants = query.all()
         sent_count = 0
         for t in tenants:
-            if getattr(t, "is_paused", False):
+            if getattr(t, "is_paused", False) or tenant_service.is_self_guided_demo(t):
                 continue
             if t.owner_phone:
                 ok = await AppointmentService.send_doctor_daily_closing_report(db, t.id)

@@ -5,7 +5,7 @@ from fastapi import FastAPI, Depends, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 import os
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from sqlalchemy.orm import Session
@@ -177,6 +177,15 @@ def serve_agency_home():
 def serve_propuesta():
     propuesta_path = os.path.join(os.path.dirname(__file__), "app", "static", "propuesta_comercial.html")
     return FileResponse(propuesta_path)
+
+# Demo Interactiva Auto-Guiada 1-Clic para Centros Médicos (WhatsApp Oficial)
+@app.get("/demo-sofia")
+@app.get("/demo-salud")
+def redirect_demo_sofia():
+    from urllib.parse import quote
+    wa_phone = "5493435720312"
+    prefill = quote("Hola, quiero probar la demo de Centro Médico")
+    return RedirectResponse(url=f"https://wa.me/{wa_phone}?text={prefill}", status_code=302)
 
 # Interactive Style Lab & Entropy Showcase
 @app.get("/estilos", response_class=FileResponse)

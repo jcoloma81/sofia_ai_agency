@@ -46,6 +46,7 @@ class TenantDispatcher:
                 btn_id.startswith("fast_track_") or
                 btn_id.startswith("claim_promo_") or
                 btn_id.startswith("contingency_") or
+                btn_id.startswith("demo_menu_") or
                 btn_id.strip().lower() in template_btn_texts
             )) or (msg_lower in template_btn_texts)
         )
@@ -158,6 +159,21 @@ class TenantDispatcher:
                 msg_lower=msg_lower,
                 reply_to_message_id=reply_to_message_id
             )
+
+        # -------------------------------------------------------------
+        # CARRIL DEMO AUTO-GUIADA (SOLO PARA demo_centro_medico)
+        # -------------------------------------------------------------
+        if tenant_service.is_self_guided_demo(tenant):
+            handled_demo, demo_reply = await TenantDispatcher._handle_public_demo_lane(
+                db=db,
+                tenant=tenant,
+                clean_phone=clean_phone,
+                msg_clean=msg_clean,
+                msg_lower=msg_lower,
+                btn_id=btn_id
+            )
+            if handled_demo:
+                return True, demo_reply
 
         # -------------------------------------------------------------
         # CARRIL 1A: BOTONES INTERACTIVOS DE PACIENTE
@@ -723,6 +739,173 @@ class TenantDispatcher:
             return True, help_reply
 
     @staticmethod
+    async def _send_public_demo_menu(
+        db: Session,
+        tenant: Tenant,
+        clean_phone: str,
+        trigger_text: str = "",
+        notify_boss: bool = False
+    ) -> str:
+        from app.services.boss_mode import is_boss_number
+
+        is_boss = is_boss_number(clean_phone)
+        body = (
+            "👋 *¡Bienvenido/a a la Demo Interactiva de Sofía!*\n\n"
+            "Estás probando a Sofía como si fueras un paciente de *Centro Médico Demo* "
+            "*(3 profesionales: Clínica Médica / PAMI, Cardiología y Odontología)*.\n\n"
+            "Elegí qué querés probar primero — en 2 minutos vas a ver cómo funciona *tanto para el paciente como para secretaría*:"
+        )
+        if is_boss:
+            body += "\n\n_(Modo prueba activo: escribí *modo jefe* para salir cuando termines)_"
+
+        buttons = [
+            {"id": "demo_menu_turno", "title": "1. Probar Turno"},
+            {"id": "demo_menu_receta", "title": "2. Pedir Receta"},
+            {"id": "demo_menu_consulta", "title": "3. Hacer Consulta"}
+        ]
+        await whatsapp.send_whatsapp_interactive_buttons(
+            to_phone=clean_phone,
+            body_text=body,
+            buttons=buttons,
+            header_text="🏥 Centro Médico Demo"
+        )
+
+        # Silent 1-line lead alert to Javier (rate-limited once per 12h per phone, never for boss phone)
+        if notify_boss and not is_boss and settings.WHATSAPP_ALERT_PHONE:
+            try:
+                sess = db.query(TenantSession).filter(TenantSession.phone == clean_phone).first()
+                sess_ctx = json.loads(sess.context_data or "{}") if (sess and sess.context_data) else {}
+                last_iso = sess_ctx.get("demo_lead_notified_at")
+                should_notify = True
+                if last_iso:
+                    try:
+                        last_dt = datetime.fromisoformat(last_iso)
+                        if (utc_now() - last_dt) < timedelta(hours=12):
+                            should_notify = False
+                    except Exception:
+                        pass
+                if should_notify:
+                    sess_ctx["demo_lead_notified_at"] = utc_now().isoformat()
+                    tenant_service.set_active_session(db, clean_phone, tenant.slug, context=sess_ctx)
+                    alert_msg = (
+                        f"🔔 *Nuevo ingreso a Demo Centro Médico*\n"
+                        f"📱 Teléfono: +{clean_phone}\n"
+                        f"💬 Mensaje: \"{trigger_text[:120]}\""
+                    )
+                    await whatsapp.send_whatsapp_message(to_phone=settings.WHATSAPP_ALERT_PHONE, text=alert_msg)
+            except Exception as alert_err:
+                logger.warning(f"Error sending public demo lead alert: {alert_err}")
+
+        return body
+
+    @staticmethod
+    async def _handle_public_demo_lane(
+        db: Session,
+        tenant: Tenant,
+        clean_phone: str,
+        msg_clean: str,
+        msg_lower: str,
+        btn_id: str
+    ) -> Tuple[bool, str]:
+        """
+        Guided self-service demo lane ONLY for the public showroom tenant (`demo_centro_medico`).
+        Zero impact on real clinic tenants or VIP `#demo enviar` demos.
+        """
+        # 1. Initial entry from sof-ia.site/demo-sofia link
+        if tenant_service.is_public_demo_trigger(msg_clean):
+            reply = await TenantDispatcher._send_public_demo_menu(
+                db=db,
+                tenant=tenant,
+                clean_phone=clean_phone,
+                trigger_text=msg_clean,
+                notify_boss=True
+            )
+            return True, reply
+
+        # 2. Explicit menu return
+        if btn_id == "demo_menu_inicio" or msg_lower in {
+            "menu", "menú", "inicio", "volver", "menu demo", "menú demo", "ver menu", "ver menú", "menú principal", "menu principal"
+        }:
+            reply = await TenantDispatcher._send_public_demo_menu(
+                db=db,
+                tenant=tenant,
+                clean_phone=clean_phone,
+                notify_boss=False
+            )
+            return True, reply
+
+        # 3. Option 1: Interactive Appointment Reminder & Gap-Rescue Demo
+        if btn_id == "demo_menu_turno" or msg_lower in {"1", "probar turno", "1. probar turno"}:
+            db.query(Appointment).filter(
+                Appointment.tenant_id == tenant.id,
+                Appointment.patient_phone == clean_phone
+            ).delete()
+            db.commit()
+
+            now_dt = utc_now()
+            local_now = now_dt - timedelta(hours=3)
+            apt_local = (local_now + timedelta(days=1)).replace(hour=10, minute=30, second=0, microsecond=0)
+            apt_utc = apt_local + timedelta(hours=3)
+
+            demo_apt = Appointment(
+                tenant_id=tenant.id,
+                patient_name="Paciente Demo",
+                patient_phone=clean_phone,
+                doctor_or_service="Dra. Laura Gómez (Cardiología)",
+                appointment_date=apt_utc,
+                status="recordatorio_24h",
+                notes="Turno de prueba auto-guiado",
+                reminder_24h_sent_at=now_dt
+            )
+            db.add(demo_apt)
+            db.commit()
+            db.refresh(demo_apt)
+
+            date_str = format_appointment_datetime(demo_apt.appointment_date)
+            rem_body = (
+                f"Hola! Te recordamos tu turno de *MAÑANA {date_str}* con la *Dra. Laura Gómez (Cardiología)* "
+                f"en *Centro Médico Demo*.\n\n"
+                f"⏰ Por favor confirmá tu asistencia antes de las *18:00 hs de hoy*.\n\n"
+                f"_(Probá tocar cualquiera de los dos botones para ver cómo responde Sofía y qué ve secretaría)_:"
+            )
+            buttons = [
+                {"id": f"confirm_apt_{demo_apt.id}", "title": "SÍ, CONFIRMO"},
+                {"id": f"cancel_apt_{demo_apt.id}", "title": "NO, REPROGRAMAR"}
+            ]
+            await whatsapp.send_whatsapp_interactive_buttons(
+                to_phone=clean_phone,
+                body_text=rem_body,
+                buttons=buttons,
+                header_text="🏥 Recordatorio de Turno"
+            )
+            return True, rem_body
+
+        # 4. Option 2: Structured Prescription Request Demo
+        if btn_id == "demo_menu_receta" or msg_lower in {"2", "pedir receta", "2. pedir receta"}:
+            prompt_msg = (
+                "📋 *Prueba de Pedidos de Recetas*\n\n"
+                "Simulá que sos un paciente pidiendo una receta. Escribime un mensaje como este _(o inventá los datos)_:\n\n"
+                "_\"Hola, soy Carlos Méndez, DNI 24812330, tengo PAMI y necesito renovar Losartán 50mg\"_\n\n"
+                "_(También podés mandarlo en partes y vas a ver cómo Sofía te pide solo el dato que falte. Cuando termines, te muestro cómo le llega a secretaría)._"
+            )
+            await whatsapp.send_whatsapp_message(to_phone=clean_phone, text=prompt_msg)
+            return True, prompt_msg
+
+        # 5. Option 3: 24/7 FAQ & Safety Guardrails Demo
+        if btn_id == "demo_menu_consulta" or msg_lower in {"3", "hacer consulta", "3. hacer consulta"}:
+            prompt_msg = (
+                "💬 *Prueba de Atención 24/7 y Límites de Seguridad*\n\n"
+                "Preguntame lo que quieras como si fueras un paciente de *Centro Médico Demo*. Dos buenas pruebas:\n\n"
+                "• *Dato oficial:* _\"¿Atienden IOSPER y qué días está el Dr. Morales?\"_\n"
+                "• *Pregunta fuera de base (para ver cómo Sofía NO inventa):* _\"¿Hacen electrocardiogramas a domicilio?\"_\n\n"
+                "Mandame tu pregunta ahora _(o escribí *menu* cuando quieras volver)_:"
+            )
+            await whatsapp.send_whatsapp_message(to_phone=clean_phone, text=prompt_msg)
+            return True, prompt_msg
+
+        return False, ""
+
+    @staticmethod
     async def _handle_patient_buttons_lane(
         db: Session,
         tenant: Tenant,
@@ -741,6 +924,22 @@ class TenantDispatcher:
             try:
                 apt_id = int(btn_id.split("confirm_apt_")[1])
                 confirmed = await appointment_service.confirm_appointment(db, apt_id, sender_phone=clean_phone)
+                if confirmed and tenant_service.is_self_guided_demo(tenant):
+                    mirror = (
+                        "👁️ *[VISTA SECRETARÍA — Así lo vería tu recepcionista]*\n\n"
+                        "✅ Turno de mañana 10:30 hs *(Dra. Laura Gómez)* marcado automáticamente como *CONFIRMADO* en la agenda. "
+                        "Secretaría no tuvo que llamar ni escribir un solo mensaje.\n\n"
+                        "¿Qué más querés probar?"
+                    )
+                    await whatsapp.send_whatsapp_interactive_buttons(
+                        to_phone=clean_phone,
+                        body_text=mirror,
+                        buttons=[
+                            {"id": "demo_menu_receta", "title": "2. Pedir Receta"},
+                            {"id": "demo_menu_consulta", "title": "3. Hacer Consulta"},
+                            {"id": "demo_menu_inicio", "title": "Menú Principal"}
+                        ]
+                    )
                 return True, "Turno confirmado con éxito." if confirmed else "Turno ya cubierto por lista de espera."
             except Exception as e:
                 logger.error(f"Error handling confirm button {btn_id}: {e}")
@@ -749,6 +948,34 @@ class TenantDispatcher:
         elif btn_id.startswith("cancel_apt_"):
             try:
                 apt_id = int(btn_id.split("cancel_apt_")[1])
+                if tenant_service.is_self_guided_demo(tenant):
+                    apt = db.query(Appointment).filter(Appointment.id == apt_id).first()
+                    if apt:
+                        apt.status = "cancelado"
+                        db.commit()
+                    patient_msg = (
+                        "¡Gracias por avisar con tiempo! ✅ Liberamos tu turno de mañana *10:30 hs* "
+                        "con la *Dra. Laura Gómez (Cardiología)* para que otro paciente pueda aprovecharlo. "
+                        "Cuando quieras, escribime y coordinamos un nuevo horario."
+                    )
+                    await tenant_service.send_branded_notification(tenant, clean_phone, patient_msg)
+                    mirror = (
+                        "👁️ *[VISTA SECRETARÍA — Rescate Automático de Huecos]*\n\n"
+                        "🔄 El paciente canceló su turno de mañana 10:30 hs *(Dra. Laura Gómez)*.\n"
+                        "📲 Sofía detectó el hueco libre y *envió automáticamente una oferta por WhatsApp* a *Laura Benítez* "
+                        "(primera en lista de espera) para cubrir la hora médica vacía.\n\n"
+                        "¿Qué más querés probar?"
+                    )
+                    await whatsapp.send_whatsapp_interactive_buttons(
+                        to_phone=clean_phone,
+                        body_text=mirror,
+                        buttons=[
+                            {"id": "demo_menu_receta", "title": "2. Pedir Receta"},
+                            {"id": "demo_menu_consulta", "title": "3. Hacer Consulta"},
+                            {"id": "demo_menu_inicio", "title": "Menú Principal"}
+                        ]
+                    )
+                    return True, "Turno demo cancelado y rescate simulado."
                 res = await appointment_service.cancel_and_fill_gap(db, apt_id, reason="Cancelado por botón de WhatsApp")
                 return True, "Turno cancelado y hueco activado."
             except Exception as e:
@@ -1337,6 +1564,9 @@ class TenantDispatcher:
             logger.info(f"🛑 Intent cancellation detected in chat for patient '{active_apt.patient_name}' (Turno #{active_apt.id}). Executing cancel_and_fill_gap...")
             await appointment_service.cancel_and_fill_gap(db, active_apt.id, reason=f"Cancelación informada por chat: '{msg_clean}'")
 
+        is_public_demo = tenant_service.is_self_guided_demo(tenant)
+        demo_mirror_cards = []
+
         # Handle Prescription Request: [PEDIR_RECETA: {...}]
         if "[PEDIR_RECETA:" in ai_reply:
             receta_match = re.search(r'\[PEDIR_RECETA:\s*(\{.*?\})\]', ai_reply, re.DOTALL)
@@ -1361,32 +1591,51 @@ class TenantDispatcher:
                         medications=meds,
                         reason=m_reason,
                         pharmacy_notes=pharmacy_notes,
-                        status="pendiente"
+                        status="demo_simulada" if is_public_demo else "pendiente"
                     )
                     db.add(prescription)
                     db.commit()
                     db.refresh(prescription)
                     logger.info(f"💊 Nuevo pedido de receta #{prescription.id} registrado para '{p_name}' ({os_name})")
 
-                    notif_prefs = tenant_service.get_notification_prefs(tenant)
-                    if tenant.owner_phone and notif_prefs.get("alertar_recetas", False):
-                        sec_alert = (
-                            f"💊 *NUEVO PEDIDO DE RECETA DIGITAL* (Solicitud #{prescription.id})\n\n"
-                            f"👤 *Paciente:* {p_name}\n"
-                            f"📱 *Teléfono:* +{clean_phone}\n"
-                            f"🏥 *Obra Social:* {os_name}\n"
-                            f"🆔 *Afiliado / DNI:* {affiliate or 'A confirmar'}\n"
-                            f"💊 *Medicamento(s):* {meds}\n"
-                            f"📝 *Motivo / Detalle:* {m_reason}"
-                        )
-                        if pharmacy_notes:
-                            sec_alert += f"\n🏪 *Detalle farmacia:* {pharmacy_notes}"
-                        sec_alert += (
-                            f"\n\n👉 _Cuando la Dra. cargue las recetas en el sistema, podés avisarme escribiendo:_ *recetas listas* _o_ *receta lista #{prescription.id}* _y les aviso automáticamente por WhatsApp a los pacientes._"
-                        )
-                        await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=sec_alert)
+                    if is_public_demo:
+                        demo_mirror_cards.append({
+                            "body": (
+                                f"👁️ *[VISTA SECRETARÍA — Así recibe tu recepcionista el pedido]*\n\n"
+                                f"📋 *Pedido de Receta #{prescription.id}*\n"
+                                f"• *Paciente:* {p_name}\n"
+                                f"• *DNI / Afiliado:* {affiliate or 'A confirmar'}\n"
+                                f"• *Obra Social:* {os_name}\n"
+                                f"• *Medicación:* {meds or 'Según detalle'}\n\n"
+                                f"👉 Cuando el médico la carga, secretaría solo escribe *receta lista #{prescription.id}* y Sofía le avisa automáticamente al paciente.\n\n"
+                                f"¿Qué más querés probar?"
+                            ),
+                            "buttons": [
+                                {"id": "demo_menu_turno", "title": "1. Probar Turno"},
+                                {"id": "demo_menu_consulta", "title": "3. Hacer Consulta"},
+                                {"id": "demo_menu_inicio", "title": "Menú Principal"}
+                            ]
+                        })
                     else:
-                        logger.info(f"🔕 Quiet mode: Prescription #{prescription.id} saved silently for batch command 'recetas'.")
+                        notif_prefs = tenant_service.get_notification_prefs(tenant)
+                        if tenant.owner_phone and notif_prefs.get("alertar_recetas", False):
+                            sec_alert = (
+                                f"💊 *NUEVO PEDIDO DE RECETA DIGITAL* (Solicitud #{prescription.id})\n\n"
+                                f"👤 *Paciente:* {p_name}\n"
+                                f"📱 *Teléfono:* +{clean_phone}\n"
+                                f"🏥 *Obra Social:* {os_name}\n"
+                                f"🆔 *Afiliado / DNI:* {affiliate or 'A confirmar'}\n"
+                                f"💊 *Medicamento(s):* {meds}\n"
+                                f"📝 *Motivo / Detalle:* {m_reason}"
+                            )
+                            if pharmacy_notes:
+                                sec_alert += f"\n🏪 *Detalle farmacia:* {pharmacy_notes}"
+                            sec_alert += (
+                                f"\n\n👉 _Cuando la Dra. cargue las recetas en el sistema, podés avisarme escribiendo:_ *recetas listas* _o_ *receta lista #{prescription.id}* _y les aviso automáticamente por WhatsApp a los pacientes._"
+                            )
+                            await whatsapp.send_whatsapp_message(to_phone=tenant.owner_phone, text=sec_alert)
+                        else:
+                            logger.info(f"🔕 Quiet mode: Prescription #{prescription.id} saved silently for batch command 'recetas'.")
                 except Exception as r_err:
                     logger.error(f"Error parsing [PEDIR_RECETA]: {r_err}")
 
@@ -1409,13 +1658,28 @@ class TenantDispatcher:
                         patient_phone=clean_phone,
                         patient_name=p_name,
                         question=stored_q,
-                        status="pending_secretary",
+                        status="demo_simulated" if is_public_demo else "pending_secretary",
                         notified_owner_at=datetime.now(timezone.utc)
                     )
                     db.add(inquiry)
                     db.commit()
 
-                    if tenant.owner_phone:
+                    if is_public_demo:
+                        demo_mirror_cards.append({
+                            "body": (
+                                f"👁️ *[VISTA SECRETARÍA — Alerta Multi-Consulta]*\n\n"
+                                f"Sofía *no inventó* la respuesta. En un centro médico real, a tu secretaría le llega esta alerta:\n\n"
+                                f"❓ *Consulta #{inquiry.id}:* \"{q_text}\"\n"
+                                f"👉 Secretaría simplemente *desliza sobre la alerta para responder*, Sofía le entrega la respuesta al paciente exacto *(sin mezclar chats)* y memoriza la regla oficial para futuras consultas.\n\n"
+                                f"¿Qué más querés probar?"
+                            ),
+                            "buttons": [
+                                {"id": "demo_menu_turno", "title": "1. Probar Turno"},
+                                {"id": "demo_menu_receta", "title": "2. Pedir Receta"},
+                                {"id": "demo_menu_inicio", "title": "Menú Principal"}
+                            ]
+                        })
+                    elif tenant.owner_phone:
                         if is_personal_case:
                             sec_alert = (
                                 f"📌 *TRÁMITE / RECLAMO PUNTUAL #{inquiry.id}* 👩‍⚕️\n\n"
@@ -1479,6 +1743,15 @@ class TenantDispatcher:
             body_text=ai_reply,
             with_logo=(is_first_interaction and bool(tenant.logo_url))
         )
+
+        # In self-guided demo mode, show the tester the mirrored [VISTA SECRETARÍA] card right after
+        if is_public_demo and demo_mirror_cards:
+            for card in demo_mirror_cards:
+                await whatsapp.send_whatsapp_interactive_buttons(
+                    to_phone=clean_phone,
+                    body_text=card["body"],
+                    buttons=card["buttons"]
+                )
 
         # Live mirror is OFF by default so everyday patient chats never spam clinic secretaries
         notif_prefs = tenant_service.get_notification_prefs(tenant)

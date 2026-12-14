@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>SOF-IA — Propuesta de Atención Inteligente por WhatsApp para Centro Médico</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,600;0,6..72,700;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Editorial Healthcare Palette — Warm Charcoal, Deep Forest, Champagne Sand & Warm Stone */
+      --charcoal: #1C1917;
+      --charcoal-mid: #292524;
+      --forest: #1B4332;
+      --forest-mid: #2D5A47;
+      --forest-bg: #F2F6F4;
+      --forest-border: #CFE0D7;
+      --sand: #DFC092;
+      --bronze: #8C5A2B;
+      --bronze-bg: #FAF6F0;
+      --bronze-border: #E8D9C5;
+      --stone-dark: #44403C;
+      --stone-bg: #F5F4F1;
+      --stone-border: #E2DFD9;
+      --rose-bg: #FCF4F3;
+      --rose-border: #EAD0CD;
+      --rose-text: #992B2B;
+      --ink: #1C1917;
+      --muted: #57534E;
+      --soft: #78716C;
+      --line: #E7E5E0;
+      --surface: #FAFAF8;
+      --wa-bg: #EFEAE2;
+      --wa-header: #1F4E46;
+      --wa-out: #E2F2E5;
+      --wa-in: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: #D6D3CD;
+      line-height: 1.45;
+      font-size: 12.5px;
+    }
+
+    .page {
+      width: 210mm;
+      height: 297mm;
+      padding: 13mm 15mm 11mm 15mm;
+      margin: 8mm auto;
+      background: #FFFFFF;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      page-break-inside: avoid;
+      box-shadow: 0 10px 30px rgba(28, 25, 23, 0.14);
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .page {
+        margin: 0;
+        box-shadow: none;
+        width: 210mm;
+        height: 297mm;
+      }
+      .page:last-child { page-break-after: avoid; }
+    }
+
+    /* SVG ICON HELPERS */
+    .ico {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
+
+    .icon-badge {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-bottom: 7px;
+    }
+
+    .icon-badge.forest { background: var(--forest-bg); color: var(--forest); border: 1px solid var(--forest-border); }
+    .icon-badge.stone { background: var(--stone-bg); color: var(--stone-dark); border: 1px solid var(--stone-border); }
+    .icon-badge.bronze { background: var(--bronze-bg); color: var(--bronze); border: 1px solid var(--bronze-border); }
+
+    .inline-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .inline-icon-sm {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .inline-icon-sm.forest { background: var(--forest-bg); color: var(--forest); border: 1px solid var(--forest-border); }
+    .inline-icon-sm.stone { background: var(--stone-bg); color: var(--stone-dark); border: 1px solid var(--stone-border); }
+
+    /* HEADER & FOOTER */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 8px;
+      border-bottom: 1.5px solid var(--line);
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 800;
+      font-size: 17px;
+      letter-spacing: -0.4px;
+      color: var(--charcoal);
+    }
+
+    .brand .ia {
+      color: var(--forest);
+    }
+
+    .brand-tag {
+      background: var(--stone-bg);
+      color: var(--stone-dark);
+      border: 1px solid var(--stone-border);
+      font-size: 9.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .top-meta {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--soft);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+      font-size: 10px;
+      color: var(--soft);
+      font-weight: 500;
+      margin-top: 10px;
+    }
+
+    .footer-bar .page-num {
+      font-weight: 700;
+      color: var(--charcoal);
+    }
+
+    /* TYPOGRAPHY */
+    .eyebrow {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--sand);
+      margin-bottom: 6px;
+    }
+
+    .eyebrow-dark {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--bronze);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 31px;
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 22px;
+      line-height: 1.18;
+      font-weight: 700;
+      color: var(--charcoal);
+      letter-spacing: -0.3px;
+      margin-bottom: 5px;
+    }
+
+    h3 {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--charcoal);
+      margin-bottom: 4px;
+      letter-spacing: -0.2px;
+    }
+
+    p {
+      color: var(--muted);
+    }
+
+    strong {
+      color: var(--ink);
+      font-weight: 700;
+    }
+
+    /* HERO COVER BLOCK — WARM EDITORIAL CHARCOAL (NO BLUE, NO NEON) */
+    .hero {
+      background: linear-gradient(135deg, #1C1917 0%, #272320 65%, #2D2822 100%);
+      color: #FFFFFF;
+      border-radius: 14px;
+      padding: 24px 24px 22px 24px;
+      margin-bottom: 14px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #35302B;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(223, 192, 146, 0.14) 0%, rgba(223, 192, 146, 0) 70%);
+      right: -55px;
+      top: -55px;
+    }
+
+    .hero h1 {
+      color: #FAF9F6;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero .lead {
+      color: #D6D3CD;
+      font-size: 13.5px;
+      line-height: 1.5;
+      max-width: 96%;
+      margin-bottom: 16px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero strong {
+      color: #FFFFFF;
+    }
+
+    .hero-pills {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-pill {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #F5F4F0;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .hero-pill.accent {
+      background: rgba(223, 192, 146, 0.14);
+      border-color: rgba(223, 192, 146, 0.42);
+      color: #F1DEC0;
+    }
+
+    /* GRIDS & CARDS */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+
+    .kpi-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--forest);
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+
+    .kpi-num {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--charcoal);
+      letter-spacing: -0.4px;
+      margin-bottom: 3px;
+    }
+
+    .kpi-label {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+
+    /* COMPARISON LISTS */
+    .compare-card {
+      border-radius: 11px;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+    }
+
+    .compare-card.before {
+      background: var(--rose-bg);
+      border-color: var(--rose-border);
+    }
+
+    .compare-card.after {
+      background: var(--forest-bg);
+      border-color: var(--forest-border);
+    }
+
+    .compare-title {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .compare-card.before .compare-title { color: var(--rose-text); }
+    .compare-card.after .compare-title { color: var(--forest); }
+
+    .clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6.5px;
+    }
+
+    .clean-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      font-size: 11.7px;
+      line-height: 1.38;
+      color: var(--charcoal-mid);
+    }
+
+    .mark-x {
+      color: var(--rose-text);
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .mark-ok {
+      color: var(--forest);
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .callout-banner {
+      background: var(--stone-bg);
+      border: 1px solid var(--stone-border);
+      border-left: 4px solid var(--charcoal);
+      border-radius: 10px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .callout-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      background: #E8E5DF;
+      color: var(--charcoal);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* WHATSAPP MINI MOCKUPS (PAGE 2) */
+    .feature-row {
+      display: grid;
+      grid-template-columns: 1.06fr 0.94fr;
+      gap: 14px;
+      align-items: stretch;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 14px 14px;
+      margin-bottom: 14px;
+    }
+
+    .feature-info {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 9.8px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--forest);
+      background: var(--forest-bg);
+      border: 1px solid var(--forest-border);
+      padding: 2px 8px;
+      border-radius: 999px;
+      width: fit-content;
+      margin-bottom: 5px;
+    }
+
+    .step-badge.stone {
+      color: var(--stone-dark);
+      background: var(--stone-bg);
+      border-color: var(--stone-border);
+    }
+
+    .step-badge.bronze {
+      color: var(--bronze);
+      background: var(--bronze-bg);
+      border-color: var(--bronze-border);
+    }
+
+    .feature-info h3 {
+      font-size: 13.8px;
+      margin-bottom: 4px;
+    }
+
+    .feature-info p {
+      font-size: 11.4px;
+      line-height: 1.4;
+      color: var(--muted);
+    }
+
+    .wa-box {
+      background: var(--wa-bg);
+      border-radius: 10px;
+      border: 1px solid #D6D3CD;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wa-top {
+      background: var(--wa-header);
+      color: #FFFFFF;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 5.5px 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .wa-top span.sub {
+      font-weight: 500;
+      color: #D6E4DD;
+      font-size: 9px;
+    }
+
+    .wa-body {
+      padding: 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5.5px;
+      font-size: 10.3px;
+      line-height: 1.32;
+    }
+
+    .bubble {
+      padding: 5.5px 8px;
+      border-radius: 8px;
+      max-width: 93%;
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+      color: #1C1917;
+    }
+
+    .bubble.in {
+      background: var(--wa-in);
+      align-self: flex-start;
+      border-top-left-radius: 2px;
+    }
+
+    .bubble.out {
+      background: var(--wa-out);
+      align-self: flex-end;
+      border-top-right-radius: 2px;
+    }
+
+    .bubble .sender {
+      font-size: 9.2px;
+      font-weight: 800;
+      color: var(--wa-header);
+      margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .wa-quote {
+      border-left: 3px solid var(--forest);
+      background: rgba(27, 67, 50, 0.07);
+      padding: 3.5px 6px;
+      border-radius: 4px;
+      font-size: 9.2px;
+      color: #44403C;
+      margin-bottom: 3.5px;
+    }
+
+    .wa-btns {
+      display: flex;
+      gap: 4px;
+      margin-top: 4px;
+    }
+
+    .wa-btn {
+      flex: 1;
+      text-align: center;
+      background: #FFFFFF;
+      border: 1px solid #D6D3CD;
+      color: var(--forest);
+      font-weight: 700;
+      font-size: 9.2px;
+      padding: 3px 4px;
+      border-radius: 5px;
+    }
+
+    /* PAGE 3: SECURITY & FAQ */
+    .shield-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 13px 13px;
+      border-top: 3px solid var(--charcoal);
+    }
+
+    .shield-card.forest { border-top-color: var(--forest); }
+    .shield-card.stone { border-top-color: var(--stone-dark); }
+    .shield-card.bronze { border-top-color: var(--bronze); }
+
+    .faq-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 14px 15px;
+    }
+
+    .faq-q {
+      font-size: 12.6px;
+      font-weight: 800;
+      color: var(--charcoal);
+      margin-bottom: 5px;
+      line-height: 1.3;
+    }
+
+    .faq-a {
+      font-size: 11.4px;
+      color: var(--muted);
+      line-height: 1.42;
+    }
+
+    .mono-chip {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.2px;
+      font-weight: 600;
+      background: #EBE8E2;
+      color: var(--charcoal);
+      padding: 1px 6px;
+      border-radius: 4px;
+    }
+
+    .steps-bar {
+      background: linear-gradient(90deg, #FAFAF8 0%, #F2F6F4 100%);
+      border: 1px solid var(--forest-border);
+      border-radius: 11px;
+      padding: 14px 15px;
+    }
+
+    .step-item {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 10px 11px;
+    }
+
+    .step-num {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--forest);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+    }
+
+    /* PAGE 4: PRICING & CLOSING */
+    .plan-card {
+      background: #FFFFFF;
+      border: 1.5px solid var(--line);
+      border-radius: 13px;
+      padding: 15px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    .plan-card.featured {
+      background: linear-gradient(180deg, #F2F6F4 0%, #FFFFFF 38%);
+      border: 2px solid var(--forest);
+      box-shadow: 0 6px 18px rgba(27, 67, 50, 0.08);
+    }
+
+    .plan-ribbon {
+      position: absolute;
+      top: -10px;
+      right: 14px;
+      background: var(--forest);
+      color: #FFFFFF;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .plan-name {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--charcoal);
+      margin-bottom: 2px;
+    }
+
+    .plan-sub {
+      font-size: 11.3px;
+      color: var(--soft);
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    .plan-price {
+      font-size: 27px;
+      font-weight: 800;
+      color: var(--charcoal);
+      letter-spacing: -0.7px;
+      line-height: 1.05;
+      margin-bottom: 4px;
+    }
+
+    .plan-price span {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--soft);
+      letter-spacing: 0;
+    }
+
+    .saving-pill {
+      display: inline-block;
+      background: var(--bronze-bg);
+      border: 1px solid var(--bronze-border);
+      color: var(--bronze);
+      font-size: 10.3px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+    }
+
+    .plan-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 4px;
+    }
+
+    .plan-list li {
+      font-size: 11.3px;
+      color: var(--charcoal-mid);
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      line-height: 1.35;
+    }
+
+    .scale-note {
+      background: var(--surface);
+      border: 1px dashed #A8A29E;
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 11.3px;
+      color: var(--muted);
+      margin-top: 9px;
+      margin-bottom: 12px;
+    }
+
+    .monthly-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 15px;
+      margin-bottom: 12px;
+    }
+
+    .monthly-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 14px;
+      margin-top: 8px;
+    }
+
+    .promise-card {
+      background: #FFFFFF;
+      border: 1px solid var(--forest-border);
+      border-left: 3.5px solid var(--forest);
+      border-radius: 9px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .roi-pill {
+      background: var(--forest-bg);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 10.6px;
+      color: var(--forest);
+      font-weight: 700;
+      line-height: 1.35;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    /* CTA CLOSING BLOCK — WARM CHARCOAL + CHAMPAGNE GOLD (ZERO BLUE, ZERO MINT) */
+    .cta-box {
+      background: linear-gradient(135deg, #1C1917 0%, #292524 100%);
+      color: #FFFFFF;
+      border-radius: 13px;
+      padding: 15px 18px;
+      border: 1px solid #35302B;
+    }
+
+    .cta-steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 10px 0 12px 0;
+    }
+
+    .cta-step {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 9px;
+      padding: 9px 11px;
+    }
+
+    .cta-step-title {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--sand);
+      margin-bottom: 3px;
+    }
+
+    .cta-step p {
+      font-size: 11px;
+      color: #E7E5E0;
+      line-height: 1.35;
+    }
+
+    .contact-strip {
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+    }
+
+    .contact-strip .label {
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #A8A29E;
+      margin-bottom: 2px;
+    }
+
+    .contact-strip .val {
+      font-weight: 700;
+      color: #FAF9F6;
+    }
+
+    .contact-strip .val.accent {
+      color: var(--sand);
+    }
+  </style>
+</head>
+<body>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 1: PORTADA EJECUTIVA Y PROPUESTA DE VALOR                       -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Salud · WhatsApp</span>
+      </div>
+      <div class="top-meta">Dossier Ejecutivo · Centro Médico</div>
+    </div>
+
+    <div class="hero">
+      <div class="eyebrow">Asistente Digital 24/7 por WhatsApp</div>
+      <h1>Sofía: atención inmediata y orden real para su Centro Médico</h1>
+      <p class="lead">
+        Una asistente digital que atiende a sus pacientes las 24 horas directamente en WhatsApp:
+        responde consultas frecuentes, gestiona recordatorios y rescate de turnos, ordena pedidos de
+        recetas y trabaja en equipo con secretaría — <strong>sin cambiar su forma de trabajar ni obligar al equipo a aprender plataformas complejas</strong>.
+      </p>
+      <div class="hero-pills">
+        <span class="hero-pill accent">✓ 100% operativo en WhatsApp</span>
+        <span class="hero-pill">✓ Número oficial exclusivo del centro</span>
+        <span class="hero-pill">✓ Escalable a cualquier equipo médico</span>
+        <span class="hero-pill">✓ Soporte local en Paraná</span>
+      </div>
+    </div>
+
+    <!-- 3 PILARES / MÉTRICAS -->
+    <div class="grid-3" style="margin-bottom: 14px;">
+      <div class="kpi-card">
+        <div class="kpi-num">24 / 7</div>
+        <div class="kpi-label"><strong>Respuesta en segundos</strong> incluso fuera de horario, fines de semana o momentos pico en mostrador.</div>
+      </div>
+      <div class="kpi-card" style="border-top-color: var(--bronze);">
+        <div class="kpi-num">Cero fricción</div>
+        <div class="kpi-label"><strong>Sin cambiar de rutina:</strong> pacientes y secretaría operan por WhatsApp, integrándose a su planilla actual si la utilizan.</div>
+      </div>
+      <div class="kpi-card" style="border-top-color: var(--charcoal);">
+        <div class="kpi-num">100% bajo control</div>
+        <div class="kpi-label"><strong>Reglas aprobadas por el centro:</strong> Sofía nunca diagnostica ni inventa; deriva a secretaría cuando corresponde.</div>
+      </div>
+    </div>
+
+    <!-- COMPARATIVA ANTES VS CON SOFÍA -->
+    <div style="margin-bottom: 8px;">
+      <div class="eyebrow-dark">El cambio en la rutina diaria</div>
+      <h2>Qué resuelve Sofía desde la primera semana</h2>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 14px;">
+      <div class="compare-card before">
+        <div class="compare-title">✕ Sin asistencia en WhatsApp</div>
+        <ul class="clean-list">
+          <li><span class="mark-x">✕</span><span>Decenas de mensajes repetitivos por día: horarios, obras sociales, dirección y requisitos de estudios.</span></li>
+          <li><span class="mark-x">✕</span><span>Secretaría interrumpida constantemente mientras atiende pacientes presenciales en mostrador.</span></li>
+          <li><span class="mark-x">✕</span><span>Pacientes que cancelan a último momento o faltan sin avisar, dejando huecos improductivos en la agenda médica.</span></li>
+          <li><span class="mark-x">✕</span><span>Pedidos de recetas incompletos que generan 8 o 10 idas y vueltas hasta reunir DNI, obra social y medicación.</span></li>
+          <li><span class="mark-x">✕</span><span>Consultas que llegan de noche o en fin de semana y quedan sin respuesta hasta el día siguiente.</span></li>
+        </ul>
+      </div>
+
+      <div class="compare-card after">
+        <div class="compare-title">✓ Con Sofía en el Centro Médico</div>
+        <ul class="clean-list">
+          <li><span class="mark-ok">✓</span><span>Respuestas inmediatas, amables y precisas las 24 horas con la información oficial del centro médico.</span></li>
+          <li><span class="mark-ok">✓</span><span>Secretaría liberada de lo repetitivo para enfocarse en la atención presencial y los casos que requieren criterio humano.</span></li>
+          <li><span class="mark-ok">✓</span><span>Recordatorios con botones en WhatsApp y rescate automático de huecos ofreciendo turnos libres a pacientes en espera.</span></li>
+          <li><span class="mark-ok">✓</span><span>Pedidos de recetas recopilados con todos los datos completos antes de pasárselos ordenados a secretaría.</span></li>
+          <li><span class="mark-ok">✓</span><span>Cada paciente atendido al instante, proyectando una imagen moderna, prolija y profesional del centro.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- BANNER DE CONVIVENCIA -->
+    <div class="callout-banner">
+      <div class="callout-icon">
+        <svg class="ico" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+      </div>
+      <div>
+        <div style="font-size: 12.5px; font-weight: 800; color: var(--charcoal); margin-bottom: 2px;">
+          Pensada para potenciar a secretaría, nunca para reemplazarla
+        </div>
+        <p style="font-size: 11.6px; line-height: 1.4; color: var(--charcoal-mid);">
+          Sofía filtra el volumen diario y ordena la información. Cuando un caso necesita atención humana o una excepción,
+          avisa a secretaría con el resumen claro y le permite responderle al paciente directo desde su propio WhatsApp.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Soluciones de Atención Inteligente por WhatsApp · sof-ia.site</span>
+    <span class="page-num">Página 1 de 4</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 2: QUÉ HACE SOFÍA EN EL DÍA A DÍA (CON EJEMPLOS REALES)         -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Operación Diaria</span>
+      </div>
+      <div class="top-meta">Cómo funciona en WhatsApp</div>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div class="eyebrow-dark">4 flujos reales en producción</div>
+      <h2>Así trabaja Sofía con sus pacientes y su secretaría</h2>
+      <p style="font-size: 12px;">Todo ocurre en conversaciones naturales de WhatsApp, sin menús robóticos confusos ni aplicaciones externas para el paciente.</p>
+    </div>
+
+    <!-- FLUJO 1 -->
+    <div class="feature-row">
+      <div class="feature-info">
+        <span class="step-badge">1 · Atención 24/7</span>
+        <h3>Respuestas oficiales al instante</h3>
+        <p>
+          Responde en segundos sobre <strong>profesionales, especialidades, horarios, dirección, obras sociales y aranceles</strong>.
+          Si un paciente pregunta una excepción o un dato que no está cargado, Sofía <strong>no adivina</strong>:
+          consulta a secretaría, entrega la respuesta oficial al paciente y memoriza la regla para futuras consultas.
+        </p>
+      </div>
+      <div class="wa-box">
+        <div class="wa-top"><span>Centro Médico · Sofía</span><span class="sub">en línea</span></div>
+        <div class="wa-body">
+          <div class="bubble in">Hola! Atienden por IOSPER y qué días está el Dr. Morales?</div>
+          <div class="bubble out">
+            ¡Hola! Sí, trabajamos con <strong>IOSPER</strong>. El <strong>Dr. Morales</strong> atiende martes y jueves de 15:00 a 19:30 hs. ¿Querés que coordinemos un turno?
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FLUJO 2 -->
+    <div class="feature-row">
+      <div class="feature-info">
+        <span class="step-badge stone">2 · Turnos y Rescate</span>
+        <h3>Menos ausentismo y protocolo de imprevistos</h3>
+        <p>
+          Envía recordatorios con <strong>botones táctiles en WhatsApp</strong> para confirmar o cancelar en un toque.
+          Ante una cancelación, Sofía puede <strong>ofrecer el hueco automáticamente</strong> a la lista de espera para evitar horas médicas vacías.
+          Además, si un profesional tiene un imprevisto, con un solo mensaje Sofía avisa a sus pacientes y filtra quién reprograma.
+        </p>
+      </div>
+      <div class="wa-box">
+        <div class="wa-top"><span>Centro Médico · Turnos</span><span class="sub">oficial</span></div>
+        <div class="wa-body">
+          <div class="bubble out">
+            Hola Laura, te recordamos tu turno mañana <strong>miércoles 10:30 hs</strong> con la Dra. Gómez. ¿Podés asistir?
+            <div class="wa-btns">
+              <div class="wa-btn">✓ Confirmo</div>
+              <div class="wa-btn">↻ Reprogramar</div>
+            </div>
+          </div>
+          <div class="bubble in" style="font-size: 9.8px; color: var(--forest); font-weight: 700;">✓ Confirmo asistencia</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FLUJO 3 -->
+    <div class="feature-row">
+      <div class="feature-info">
+        <span class="step-badge bronze">3 · Recetas Digitales</span>
+        <h3>Pedidos completos sin 10 idas y vueltas</h3>
+        <p>
+          Guía al paciente paso a paso para reunir <strong>Nombre, DNI/afiliado, Obra Social</strong> (PAMI, IOSPER, OSECAC, prepagas o particular)
+          y la <strong>medicación solicitada</strong>. Cuando el pedido está completo, avisa a secretaría en un solo bloque prolijo.
+          Al cargarse la receta, secretaría responde <span class="mono-chip">receta lista</span> y Sofía notifica al paciente.
+        </p>
+      </div>
+      <div class="wa-box">
+        <div class="wa-top"><span>Alerta a Secretaría</span><span class="sub">ordenado</span></div>
+        <div class="wa-body">
+          <div class="bubble in">
+            <div class="sender">
+              <svg class="ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
+              Nuevo pedido de receta (#14)
+            </div>
+            <strong>Paciente:</strong> Carlos Méndez · DNI 24.812.330<br>
+            <strong>Obra social:</strong> PAMI · <strong>Medicación:</strong> Losartán 50mg<br>
+            <span style="color: var(--forest); font-weight: 600;">Respondé "receta lista #14" cuando esté cargada.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FLUJO 4 -->
+    <div class="feature-row" style="margin-bottom: 0;">
+      <div class="feature-info">
+        <span class="step-badge">4 · Secretaría Multi-Consulta</span>
+        <h3>Control total y respuestas sin mezclar pacientes</h3>
+        <p>
+          Si llegan varias consultas escaladas al mismo tiempo, secretaría simplemente <strong>desliza sobre la alerta para responder</strong>
+          y Sofía entrega el mensaje al paciente exacto — <strong>nunca adivina ni cruza conversaciones</strong>.
+          Además cuenta con comandos simples como <span class="mono-chip">consultas</span>, <span class="mono-chip">reporte</span> y <span class="mono-chip">pausar sofia</span>.
+        </p>
+      </div>
+      <div class="wa-box">
+        <div class="wa-top"><span>Panel Secretaría · WhatsApp</span><span class="sub">privado</span></div>
+        <div class="wa-body">
+          <div class="bubble out" style="max-width: 96%;">
+            <div class="wa-quote"><strong>Consulta #18 (María Paz):</strong> ¿Se puede abonar la consulta por transferencia?</div>
+            Sí, aceptamos transferencia y efectivo al llegar.
+          </div>
+          <div class="bubble in" style="font-size: 9.8px; display: flex; align-items: flex-start; gap: 5px;">
+            <svg class="ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1B4332" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 1px;"><polyline points="20 6 9 17 4 12"/></svg>
+            <span>Respuesta enviada a <strong>María Paz</strong> y guardada en la memoria oficial del centro.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Soluciones de Atención Inteligente por WhatsApp · sof-ia.site</span>
+    <span class="page-num">Página 2 de 4</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 3: SEGURIDAD CLÍNICA, PRIVACIDAD Y PREGUNTAS CLAVE              -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Seguridad y Respaldo</span>
+      </div>
+      <div class="top-meta">Límites Clínicos y Preguntas Frecuentes</div>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div class="eyebrow-dark">Diseño responsable para el ámbito de la salud</div>
+      <h2>Seguridad clínica y control total en manos del centro</h2>
+      <p style="font-size: 12px;">Sofía opera con reglas estrictas pensadas específicamente para consultorios y centros médicos.</p>
+    </div>
+
+    <!-- 3 ESCUDOS DE SEGURIDAD -->
+    <div class="grid-3" style="margin-bottom: 15px;">
+      <div class="shield-card forest">
+        <div class="icon-badge forest">
+          <svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M9 12l2 2 4-4"/>
+          </svg>
+        </div>
+        <h3>Nunca actúa como médica</h3>
+        <p style="font-size: 11.2px; line-height: 1.4;">
+          Tiene estrictamente prohibido diagnosticar, sugerir medicamentos o modificar dosis. Ante síntomas o urgencias, deriva siempre a consulta médica o guardia.
+        </p>
+      </div>
+      <div class="shield-card stone">
+        <div class="icon-badge stone">
+          <svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </div>
+        <h3>Nunca inventa información</h3>
+        <p style="font-size: 11.2px; line-height: 1.4;">
+          Solo responde con datos oficiales aprobados por el centro médico. Si un paciente pregunta algo fuera de base, consulta a secretaría antes de contestar.
+        </p>
+      </div>
+      <div class="shield-card bronze">
+        <div class="icon-badge bronze">
+          <svg class="ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10"/>
+            <line x1="10" y1="15" x2="10" y2="9"/>
+            <line x1="14" y1="15" x2="14" y2="9"/>
+          </svg>
+        </div>
+        <h3>Pausa en 1 segundo</h3>
+        <p style="font-size: 11.2px; line-height: 1.4;">
+          Ante cualquier situación especial, secretaría escribe <span class="mono-chip">pausar sofia</span> en su WhatsApp y toma el control manual al instante.
+        </p>
+      </div>
+    </div>
+
+    <!-- PREGUNTAS CLAVE DE LA DIRECCIÓN -->
+    <div style="margin-bottom: 8px;">
+      <div class="eyebrow-dark">Respuestas directas</div>
+      <h2>Las 4 preguntas que siempre hace la Dirección</h2>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 15px;">
+      <div class="faq-card">
+        <div class="faq-q">1. ¿Qué número de WhatsApp usa? ¿Hay riesgo de bloqueo?</div>
+        <p class="faq-a">
+          Cada centro médico cuenta con su <strong>número oficial dedicado y exclusivo</strong> sobre la plataforma oficial de
+          <strong>WhatsApp Business (Meta)</strong>, con el nombre y logo del centro. Al ser canal oficial, no hay riesgo de bloqueos
+          por automatización ni mezcla de pacientes con otros negocios.
+        </p>
+      </div>
+
+      <div class="faq-card">
+        <div class="faq-q">2. ¿Secretaría debe aprender un software nuevo o instalar algo?</div>
+        <p class="faq-a">
+          <strong>No debe aprender ningún sistema nuevo:</strong> toda la coordinación diaria se hace desde su propio WhatsApp.
+          Y si el centro desea sincronizar su agenda Excel actual, nosotros instalamos en 5 minutos un <strong>pequeño conector silencioso (Centinela)</strong> en la PC de recepción que trabaja en segundo plano sin cambiar su rutina.
+        </p>
+      </div>
+
+      <div class="faq-card">
+        <div class="faq-q">3. ¿Cuánto trabajo nos lleva ponerlo en marcha?</div>
+        <p class="faq-a">
+          <strong>Mínimo.</strong> Nosotros nos encargamos de toda la configuración técnica: cargamos los profesionales, horarios,
+          obras sociales y normas de atención del centro médico. Luego hacemos pruebas internas junto a ustedes antes de abrirlo a pacientes.
+        </p>
+      </div>
+
+      <div class="faq-card">
+        <div class="faq-q">4. ¿Se adapta a las reglas particulares de nuestro centro?</div>
+        <p class="faq-a">
+          <strong>Sí.</strong> Sofía es un sistema calibrable a la dinámica real de cada centro médico: horarios de corte,
+          criterios por profesional, tono de voz, recetas, órdenes de estudio o avisos especiales. Se ajusta sin frenar la operación diaria.
+        </p>
+      </div>
+    </div>
+
+    <!-- PUESTA EN MARCHA EN 3 PASOS -->
+    <div class="steps-bar">
+      <div class="inline-head" style="margin-bottom: 9px;">
+        <span class="inline-icon-sm forest">
+          <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+        </span>
+        <span style="font-size: 13px; font-weight: 800; color: var(--charcoal);">
+          Puesta en marcha acompañada en 3 pasos (sin interrumpir la agenda)
+        </span>
+      </div>
+      <div class="grid-3">
+        <div class="step-item">
+          <div class="step-num">Paso 1 · Configuración</div>
+          <div style="font-size: 12px; font-weight: 700; color: var(--charcoal); margin-bottom: 2px;">Cargamos las reglas del centro</div>
+          <p style="font-size: 10.9px; line-height: 1.35;">Profesionales, días y horarios, obras sociales, aranceles, ubicación y mensajes frecuentes.</p>
+        </div>
+        <div class="step-item">
+          <div class="step-num">Paso 2 · Calibración</div>
+          <div style="font-size: 12px; font-weight: 700; color: var(--charcoal); margin-bottom: 2px;">Pruebas reales en sus celulares</div>
+          <p style="font-size: 10.9px; line-height: 1.35;">El responsable y secretaría prueban cada flujo como pacientes para pulir respuestas y tono.</p>
+        </div>
+        <div class="step-item">
+          <div class="step-num">Paso 3 · Salida en vivo</div>
+          <div style="font-size: 12px; font-weight: 700; color: var(--charcoal); margin-bottom: 2px;">Activación oficial 24/7</div>
+          <p style="font-size: 10.9px; line-height: 1.35;">Con el visto bueno del centro médico, Sofía comienza a atender con seguimiento cercano.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Soluciones de Atención Inteligente por WhatsApp · sof-ia.site</span>
+    <span class="page-num">Página 3 de 4</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 4: PLANES CLAROS, POR QUÉ MES A MES Y PRÓXIMOS PASOS            -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Inversión y Cierre</span>
+      </div>
+      <div class="top-meta">Planes Transparentes · Sin Permanencia</div>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div class="eyebrow-dark">Inversión clara y previsible</div>
+      <h2>Planes pensados para la escala de su Centro Médico</h2>
+    </div>
+
+    <!-- PLANES -->
+    <div class="grid-2">
+      <!-- PLAN 1 (BASE DESTACADO) -->
+      <div class="plan-card featured">
+        <div class="plan-ribbon">Plan Base · Más Elegido</div>
+        <div>
+          <div class="plan-name">Plan Centro Médico</div>
+          <div class="plan-sub">Línea oficial dedicada · De 1 a 3 profesionales</div>
+          <div class="plan-price">$89.000 <span>/ mes</span></div>
+          <div class="saving-pill">Menos de $30.000 por profesional (en centros de 3 médicos)</div>
+          <ul class="plan-list">
+            <li><span class="mark-ok">✓</span><span><strong>Número oficial de WhatsApp Business</strong> exclusivo del centro (hasta 3 profesionales).</span></li>
+            <li><span class="mark-ok">✓</span><span>Atención 24/7 multi-especialidad + memoria oficial calibrable.</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Recordatorios + rescate de huecos</strong> y protocolo de imprevisto médico.</span></li>
+            <li><span class="mark-ok">✓</span><span>Gestión ordenada de <strong>pedidos de recetas</strong> y panel multi-consulta para secretaría.</span></li>
+            <li><span class="mark-ok">✓</span><span>Conector silencioso con su planilla Excel (<strong>Centinela</strong>), reportes y soporte en Paraná.</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- PLAN 2 (POLICONSULTORIO) -->
+      <div class="plan-card">
+        <div>
+          <div class="plan-name">Plan Policonsultorio</div>
+          <div class="plan-sub">Para equipos de 4 a 10 profesionales</div>
+          <div class="plan-price">$180.000 <span>/ mes</span></div>
+          <div style="font-size: 10.5px; color: var(--soft); margin-bottom: 10px;">Escala bonificada para centros con múltiples especialidades</div>
+          <ul class="plan-list">
+            <li><span class="mark-ok">✓</span><span><strong>Todo lo del Plan Centro Médico</strong>, escalado de 4 hasta 10 profesionales.</span></li>
+            <li><span class="mark-ok">✓</span><span>Reglas, horarios y obras sociales diferenciadas por cada profesional y especialidad.</span></li>
+            <li><span class="mark-ok">✓</span><span>Capacidad preparada para alto volumen diario de consultas, turnos y recetas.</span></li>
+            <li><span class="mark-ok">✓</span><span>Reportes de actividad consolidados por área y acompañamiento prioritario.</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="scale-note">
+      <strong>¿Sanatorios o equipos de más de 10 profesionales?</strong> Diseñamos un plan escalable a medida según especialidades y volumen de atención, manteniendo la misma línea oficial y sin migrar datos.
+    </div>
+
+    <!-- POR QUÉ MES A MES -->
+    <div class="monthly-box">
+      <div class="inline-head">
+        <span class="inline-icon-sm stone">
+          <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+        </span>
+        <span style="font-size: 13.2px; font-weight: 800; color: var(--charcoal);">
+          ¿Por qué el servicio se abona mes a mes?
+        </span>
+      </div>
+      <div class="monthly-grid">
+        <div>
+          <div style="font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--soft); margin-bottom: 6px;">
+            Qué cubre el abono cada mes (servicio continuo):
+          </div>
+          <ul class="clean-list" style="gap: 5.5px;">
+            <li style="font-size: 11.2px;"><span class="mark-ok">✓</span><span><strong>Infraestructura 24/7 en la nube:</strong> servidores activos los 365 días para responder sin cortes.</span></li>
+            <li style="font-size: 11.2px;"><span class="mark-ok">✓</span><span><strong>WhatsApp oficial (Meta) + Inteligencia Artificial:</strong> cubre los costos operativos de plataforma y procesamiento inteligente de mensajes.</span></li>
+            <li style="font-size: 11.2px;"><span class="mark-ok">✓</span><span><strong>Actualizaciones sin costos ocultos:</strong> cambios de horarios, obras sociales, aranceles o licencias de médicos incluidos.</span></li>
+            <li style="font-size: 11.2px;"><span class="mark-ok">✓</span><span><strong>Soporte directo y local en Paraná:</strong> monitoreo continuo y asistencia real ante cualquier ajuste.</span></li>
+          </ul>
+        </div>
+
+        <div class="promise-card">
+          <div>
+            <div style="font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px; color: var(--forest); margin-bottom: 4px;">
+              Sin permanencia · Cero riesgo
+            </div>
+            <p style="font-size: 11.1px; line-height: 1.4; color: var(--charcoal-mid); margin-bottom: 8px;">
+              <strong>No exigimos contratos anuales ni ataduras.</strong> Trabajamos mes a mes porque buscamos que el centro médico elija continuar por los resultados reales y la tranquilidad diaria.
+            </p>
+          </div>
+          <div class="roi-pill">
+            <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 1px;">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+            <span>Horas de secretaría recuperadas cada semana, menos ausentismo y pacientes atendidos al instante.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRÓXIMOS PASOS Y CONTACTO -->
+    <div class="cta-box">
+      <div class="eyebrow" style="margin-bottom: 3px;">Próximos pasos</div>
+      <div style="font-family: 'Newsreader', Georgia, serif; font-size: 20px; font-weight: 700; color: #FAF9F6; line-height: 1.2;">
+        Probemos Sofía en vivo antes de tomar cualquier decisión
+      </div>
+
+      <div class="cta-steps">
+        <div class="cta-step">
+          <div class="cta-step-title">1 · Probar demo en WhatsApp ahora (2 min)</div>
+          <p style="margin-bottom: 7px;">Pruebe Sofía desde su celular como paciente y vea cómo recibe los avisos secretaría, sin registros ni esperas:</p>
+          <a href="https://sof-ia.site/demo-sofia" style="display: inline-block; background: #DFC092; color: #1C1917; font-size: 10.6px; font-weight: 800; padding: 5px 10px; border-radius: 6px; text-decoration: none;">Probar demo en vivo → sof-ia.site/demo-sofia</a>
+        </div>
+        <div class="cta-step">
+          <div class="cta-step-title">2 · Reunión breve de relevamiento</div>
+          <p>Coordinamos una reunión de 20 minutos (presencial en Paraná o por videollamada) para relevar horarios, obras sociales y profesionales, y dejar todo listo.</p>
+        </div>
+      </div>
+
+      <div class="contact-strip">
+        <div>
+          <div class="label">Responsable directo</div>
+          <div class="val">Javier Coloma · SOF-IA</div>
+        </div>
+        <div>
+          <div class="label">WhatsApp directo</div>
+          <div class="val accent"><a href="https://wa.me/5493434536447" style="color: inherit; text-decoration: none;">+54 9 343 453-6447</a></div>
+        </div>
+        <div>
+          <div class="label">Sitio web</div>
+          <div class="val"><a href="https://sof-ia.site" style="color: inherit; text-decoration: none;">sof-ia.site</a></div>
+        </div>
+        <div>
+          <div class="label">Ubicación</div>
+          <div class="val">Paraná, Entre Ríos</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Soluciones de Atención Inteligente por WhatsApp · sof-ia.site</span>
+    <span class="page-num">Página 4 de 4</span>
+  </div>
+</section>
+
+</body>
+</html>

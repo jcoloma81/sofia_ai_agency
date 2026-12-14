@@ -458,6 +458,7 @@ async def receive_whatsapp_webhook(
             button_id.startswith("confirm_apt_") or
             button_id.startswith("cancel_apt_") or
             button_id.startswith("fast_track_") or
+            button_id.startswith("demo_menu_") or
             button_id.strip().lower() in template_btn_texts
         )) or (msg_lower_check in template_btn_texts)
     )
@@ -524,6 +525,7 @@ async def receive_whatsapp_webhook(
     is_boss_tenant_override = False
     is_boss_patient_sim = False
     if is_boss_number(clean_phone) and not is_explicit_boss_cmd:
+        from app.services.tenant_service import TenantService
         boss_rec = db.query(Prospect).filter(Prospect.phone == clean_phone).first()
         first_w = msg_lower_check.split()[0] if msg_lower_check else ""
         
@@ -535,10 +537,23 @@ async def receive_whatsapp_webhook(
                 if tag in candidate_tags:
                     is_boss_tenant_override = True
                     message = re.sub(r'^#[a-zA-Z0-9_-]+\s*', '', message).strip()
-                    from app.services.tenant_service import TenantService
                     TenantService.set_active_session(db, clean_phone, t.slug)
                     logger.info(f"🎯 Boss hashtag override routed to tenant '{t.slug}': message='{message}'")
                     break
+
+        # A2. Boss testing the public 1-click showroom link (sof-ia.site/demo-sofia)
+        elif TenantService.is_public_demo_trigger(message):
+            demo_t = TenantService.ensure_public_centro_medico_demo(db)
+            if not boss_rec:
+                boss_rec = Prospect(phone=clean_phone, name="Javier Coloma (Director)", campaign="boss_mode", status="director")
+                db.add(boss_rec)
+            boss_rec.status = "in_conversation"
+            boss_rec.campaign = f"tenant_sim_{demo_t.slug}"
+            db.commit()
+            TenantService.set_active_session(db, clean_phone, demo_t.slug)
+            is_boss_tenant_override = True
+            is_boss_patient_sim = True
+            logger.info("🎯 Boss entered public self-guided demo (demo_centro_medico) in patient sim mode.")
 
         # B. Persistent patient simulation command (e.g. 'modo paciente alvear', 'simular paciente alvear')
         elif any(msg_lower_check.startswith(prefix) for prefix in ["modo paciente ", "simular paciente "]):
@@ -679,6 +694,9 @@ async def receive_whatsapp_webhook(
                 apt = db.query(Appointment).filter(Appointment.id == apt_id).first()
                 if apt and apt.tenant:
                     tenant = apt.tenant
+            elif button_id.startswith("demo_menu_"):
+                tenant = tenant_service.ensure_public_centro_medico_demo(db)
+                tenant_service.set_active_session(db, clean_phone, tenant.slug)
         except Exception as b_err:
             logger.error(f"Error resolving tenant from button_id {button_id}: {b_err}")
 
