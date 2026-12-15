@@ -1922,11 +1922,11 @@ async def process_boss_message(
     from app.services.live_demo import live_demo_service
     active_demo = live_demo_service.get_active_demo()
 
-    # If demo is currently active and boss wants to exit
-    if active_demo and lower_text.strip() in [
-        "modo jefe", "salir", "salir de demo", "terminar demo", "fin demo",
+    # If boss explicitly asks to return to Modo Jefe (always clean, never falls into rubro switcher)
+    if lower_text.strip() in [
+        "modo jefe", "salir de demo", "terminar demo", "fin demo",
         "demo reset", "reset demo", "#demo reset", "salir de prueba"
-    ]:
+    ] or (active_demo and lower_text.strip() == "salir"):
         live_demo_service.reset_demo_mode()
         return True, "✅ Modo demo finalizado. Has vuelto a Modo Jefe (Director).", "demo_reset"
 
@@ -2465,8 +2465,8 @@ async def process_boss_message(
             LAST_ONBOARDED_CLIENT.clear()
 
     # 1.5 Switch Rubro (Selector de Rubro en 1 segundo: Ferretería, Kiosco, Distribuidora)
-    rubro_keywords = ["rubro", "modo ferreteria", "modo ferretería", "modo kiosco", "modo distribuidora", "modo mayorista", "cambiar rubro", "cambiar a"]
-    if any(lower_text.startswith(r) for r in ["rubro", "modo"]) or any(k in lower_text for k in ["cambiar a ferreteria", "cambiar a ferretería", "cambiar a kiosco", "cambiar a distribuidora"]):
+    rubro_mode_prefixes = ("rubro", "modo ferreteria", "modo ferretería", "modo kiosco", "modo distribuidora", "modo mayorista")
+    if any(lower_text.startswith(r) for r in rubro_mode_prefixes) or any(k in lower_text for k in ["cambiar a ferreteria", "cambiar a ferretería", "cambiar a kiosco", "cambiar a distribuidora"]):
         target_rubro = "distribuidora"
         if any(k in lower_text for k in ["ferret", "herramient"]):
             target_rubro = "ferreteria"

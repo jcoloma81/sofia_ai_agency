@@ -236,12 +236,20 @@ async def test_boss_can_test_public_link_and_exit_with_modo_jefe():
         mock_msg.assert_not_awaited()
 
         # Exit back to Modo Jefe
-        req_exit = _FakeRequest({"phone": boss_phone, "message": "modo jefe"})
+        req_exit = _FakeRequest({"phone": boss_phone, "message": "Modo jefe"})
         with patch("app.routers.webhook.is_boss_number", side_effect=_fake_is_boss), \
              patch("app.services.boss_mode.is_boss_number", side_effect=_fake_is_boss), \
-             patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock):
+             patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_exit_msg:
             res_exit = await receive_whatsapp_webhook(req_exit, db=db)
         assert res_exit["status"] == "success"
+        assert res_exit["action"] == "exit_simulation"
+        assert "modo jefe" in res_exit["reply"].lower()
+        assert "distribuidora" not in res_exit["reply"].lower()
+        assert mock_exit_msg.await_count == 1
+        db.expire_all()
+        boss_after = db.query(Prospect).filter(Prospect.phone == boss_phone).first()
+        assert boss_after.campaign == "boss_mode"
+        assert boss_after.status == "director"
 
         # Regression: tapping demo_menu_turno even AFTER exiting or with a stale session in another tenant MUST route to demo_centro_medico
         tenant_service.set_active_session(db, boss_phone, "iron_gym")

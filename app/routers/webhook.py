@@ -521,6 +521,22 @@ async def receive_whatsapp_webhook(
         except Exception as inq_chk_err:
             logger.debug(f"Error checking pending secretary inquiry for boss phone: {inq_chk_err}")
 
+    # Check if boss is explicitly exiting simulation ('modo jefe', 'salir de prueba', etc.)
+    if is_boss_number(clean_phone) and msg_lower_check in {"modo jefe", "salir de prueba", "fin prueba", "terminar prueba"}:
+        from app.services.live_demo import live_demo_service
+        from app.models.tenant import TenantSession
+        boss_rec_exit = db.query(Prospect).filter(Prospect.phone == clean_phone).first()
+        if boss_rec_exit:
+            boss_rec_exit.status = "director"
+            boss_rec_exit.name = "Javier Coloma (Director)"
+            boss_rec_exit.campaign = "boss_mode"
+        db.query(TenantSession).filter(TenantSession.phone == clean_phone).delete(synchronize_session=False)
+        db.commit()
+        live_demo_service.reset_demo_mode()
+        revert_msg = "✅ Simulación finalizada. Has vuelto a Modo Jefe (Director)."
+        await whatsapp.send_whatsapp_message(to_phone=clean_phone, text=revert_msg)
+        return {"status": "success", "action": "exit_simulation", "reply": revert_msg}
+
     # Check if boss is explicitly targeting a tenant via hashtag (e.g. #alvear, #clinica_alvear) or in patient simulation
     is_boss_tenant_override = False
     is_boss_patient_sim = False
