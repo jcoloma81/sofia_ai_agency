@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>SOF-IA — Propuesta Integral Llave en Mano para Centro Médico</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,600;0,6..72,700;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Editorial Healthcare Palette — Warm Charcoal, Deep Forest, Champagne Sand & Warm Stone */
+      --charcoal: #1C1917;
+      --charcoal-mid: #292524;
+      --forest: #1B4332;
+      --forest-mid: #2D5A47;
+      --forest-bg: #F2F6F4;
+      --forest-border: #CFE0D7;
+      --sand: #DFC092;
+      --bronze: #8C5A2B;
+      --bronze-bg: #FAF6F0;
+      --bronze-border: #E8D9C5;
+      --stone-dark: #44403C;
+      --stone-bg: #F5F4F1;
+      --stone-border: #E2DFD9;
+      --rose-bg: #FCF4F3;
+      --rose-border: #EAD0CD;
+      --rose-text: #992B2B;
+      --ink: #1C1917;
+      --muted: #57534E;
+      --soft: #78716C;
+      --line: #E7E5E0;
+      --surface: #FAFAF8;
+      --wa-bg: #EFEAE2;
+      --wa-header: #1F4E46;
+      --wa-out: #E2F2E5;
+      --wa-in: #FFFFFF;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: #D6D3CD;
+      line-height: 1.44;
+      font-size: 12.2px;
+    }
+
+    .page {
+      width: 210mm;
+      height: 297mm;
+      padding: 12.5mm 14.5mm 10.5mm 14.5mm;
+      margin: 8mm auto;
+      background: #FFFFFF;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      page-break-inside: avoid;
+      box-shadow: 0 10px 30px rgba(28, 25, 23, 0.14);
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .page {
+        margin: 0;
+        box-shadow: none;
+        width: 210mm;
+        height: 297mm;
+      }
+      .page:last-child { page-break-after: avoid; }
+    }
+
+    .ico {
+      display: inline-block;
+      vertical-align: middle;
+      flex-shrink: 0;
+    }
+
+    .inline-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .inline-icon-sm {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .inline-icon-sm.forest { background: var(--forest-bg); color: var(--forest); border: 1px solid var(--forest-border); }
+    .inline-icon-sm.stone { background: var(--stone-bg); color: var(--stone-dark); border: 1px solid var(--stone-border); }
+    .inline-icon-sm.bronze { background: var(--bronze-bg); color: var(--bronze); border: 1px solid var(--bronze-border); }
+
+    /* HEADER & FOOTER */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 7px;
+      border-bottom: 1.5px solid var(--line);
+      margin-bottom: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 800;
+      font-size: 16.5px;
+      letter-spacing: -0.4px;
+      color: var(--charcoal);
+    }
+
+    .brand .ia { color: var(--forest); }
+
+    .brand-tag {
+      background: var(--stone-bg);
+      color: var(--stone-dark);
+      border: 1px solid var(--stone-border);
+      font-size: 9.2px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .top-meta {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--soft);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .footer-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-top: 7px;
+      border-top: 1px solid var(--line);
+      font-size: 9.8px;
+      color: var(--soft);
+      font-weight: 500;
+      margin-top: 8px;
+    }
+
+    .footer-bar .page-num {
+      font-weight: 700;
+      color: var(--charcoal);
+    }
+
+    /* TYPOGRAPHY */
+    .eyebrow {
+      display: inline-block;
+      font-size: 9.8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--sand);
+      margin-bottom: 5px;
+    }
+
+    .eyebrow-dark {
+      display: inline-block;
+      font-size: 9.8px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--bronze);
+      margin-bottom: 3px;
+    }
+
+    h1 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 29px;
+      line-height: 1.12;
+      font-weight: 700;
+      letter-spacing: -0.5px;
+      margin-bottom: 9px;
+    }
+
+    h2 {
+      font-family: 'Newsreader', Georgia, serif;
+      font-size: 21px;
+      line-height: 1.18;
+      font-weight: 700;
+      color: var(--charcoal);
+      letter-spacing: -0.3px;
+      margin-bottom: 4px;
+    }
+
+    h3 {
+      font-size: 13.2px;
+      font-weight: 800;
+      color: var(--charcoal);
+      margin-bottom: 4px;
+      letter-spacing: -0.2px;
+    }
+
+    p { color: var(--muted); }
+    strong { color: var(--ink); font-weight: 700; }
+
+    /* HERO */
+    .hero {
+      background: linear-gradient(135deg, #1C1917 0%, #272320 65%, #2D2822 100%);
+      color: #FFFFFF;
+      border-radius: 14px;
+      padding: 21px 22px 19px 22px;
+      margin-bottom: 12px;
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #35302B;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(223, 192, 146, 0.14) 0%, rgba(223, 192, 146, 0) 70%);
+      right: -55px;
+      top: -55px;
+    }
+
+    .hero h1 { color: #FAF9F6; position: relative; z-index: 1; }
+    .hero strong { color: #FFFFFF; }
+
+    .hero .lead {
+      color: #D6D3CD;
+      font-size: 12.8px;
+      line-height: 1.48;
+      max-width: 97%;
+      margin-bottom: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-pills {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      position: relative;
+      z-index: 1;
+    }
+
+    .hero-pill {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #F5F4F0;
+      font-size: 10.6px;
+      font-weight: 600;
+      padding: 4.5px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .hero-pill.accent {
+      background: rgba(223, 192, 146, 0.15);
+      border-color: rgba(223, 192, 146, 0.45);
+      color: #F1DEC0;
+    }
+
+    /* GRIDS & CARDS */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 9px; }
+
+    .kpi-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--forest);
+      border-radius: 10px;
+      padding: 10px 11px;
+    }
+
+    .kpi-card.bronze { border-top-color: var(--bronze); }
+    .kpi-card.charcoal { border-top-color: var(--charcoal); }
+
+    .kpi-num {
+      font-size: 16px;
+      font-weight: 800;
+      color: var(--charcoal);
+      letter-spacing: -0.4px;
+      margin-bottom: 3px;
+    }
+
+    .kpi-label {
+      font-size: 10.8px;
+      color: var(--muted);
+      line-height: 1.36;
+    }
+
+    /* COMPARISON */
+    .compare-card {
+      border-radius: 11px;
+      padding: 12px 13px;
+      border: 1px solid var(--line);
+    }
+
+    .compare-card.before { background: var(--rose-bg); border-color: var(--rose-border); }
+    .compare-card.after { background: var(--forest-bg); border-color: var(--forest-border); }
+
+    .compare-title {
+      font-size: 11.4px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .compare-card.before .compare-title { color: var(--rose-text); }
+    .compare-card.after .compare-title { color: var(--forest); }
+
+    .clean-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .clean-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      font-size: 11.3px;
+      line-height: 1.38;
+      color: var(--charcoal-mid);
+    }
+
+    .mark-x { color: var(--rose-text); font-weight: 800; flex-shrink: 0; }
+    .mark-ok { color: var(--forest); font-weight: 800; flex-shrink: 0; }
+
+    .callout-banner {
+      background: var(--stone-bg);
+      border: 1px solid var(--stone-border);
+      border-left: 4px solid var(--charcoal);
+      border-radius: 10px;
+      padding: 11px 13px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .callout-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: #E8E5DF;
+      color: var(--charcoal);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* PILLARS & MOCKUPS (PAGE 2 & 3) */
+    .pillar-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 13px 14px;
+      margin-bottom: 12px;
+    }
+
+    .pillar-box.featured {
+      background: linear-gradient(180deg, #F2F6F4 0%, #FAFAF8 45%);
+      border: 1.5px solid var(--forest-border);
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--forest);
+      background: var(--forest-bg);
+      border: 1px solid var(--forest-border);
+      padding: 2px 8px;
+      border-radius: 999px;
+      width: fit-content;
+      margin-bottom: 5px;
+    }
+
+    .step-badge.bronze { color: var(--bronze); background: var(--bronze-bg); border-color: var(--bronze-border); }
+    .step-badge.stone { color: var(--stone-dark); background: var(--stone-bg); border-color: var(--stone-border); }
+
+    .flow-step {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .flow-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9.6px;
+      font-weight: 700;
+      color: var(--forest);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .flow-step h4 {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--charcoal);
+    }
+
+    .flow-step p {
+      font-size: 10.8px;
+      line-height: 1.38;
+      color: var(--muted);
+    }
+
+    .wa-box {
+      background: var(--wa-bg);
+      border-radius: 10px;
+      border: 1px solid #D6D3CD;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .wa-top {
+      background: var(--wa-header);
+      color: #FFFFFF;
+      font-size: 9.8px;
+      font-weight: 700;
+      padding: 5px 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .wa-top span.sub { font-weight: 500; color: #D6E4DD; font-size: 8.8px; }
+
+    .wa-body {
+      padding: 7.5px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 10.1px;
+      line-height: 1.32;
+    }
+
+    .bubble {
+      padding: 5.5px 8px;
+      border-radius: 8px;
+      max-width: 95%;
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.06);
+      color: #1C1917;
+    }
+
+    .bubble.in { background: var(--wa-in); align-self: flex-start; border-top-left-radius: 2px; }
+    .bubble.out { background: var(--wa-out); align-self: flex-end; border-top-right-radius: 2px; }
+
+    .bubble .sender {
+      font-size: 9px;
+      font-weight: 800;
+      color: var(--wa-header);
+      margin-bottom: 2px;
+    }
+
+    /* SCREEN MOCKUPS FOR PAGE 3 (TABLET, DOCTOR PHONE, TV) */
+    .device-card {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--forest);
+      border-radius: 11px;
+      padding: 11px 11px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .device-card.bronze { border-top-color: var(--bronze); }
+    .device-card.charcoal { border-top-color: var(--charcoal); }
+
+    .mock-screen {
+      background: #1C1917;
+      border-radius: 8px;
+      padding: 9px 9px;
+      color: #FAF9F6;
+      border: 1px solid #35302B;
+    }
+
+    .mock-screen.light {
+      background: #F5F4F1;
+      color: #1C1917;
+      border: 1px solid #D6D3CD;
+    }
+
+    .mock-top {
+      font-size: 8.4px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--sand);
+      font-weight: 700;
+      margin-bottom: 5px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .mock-screen.light .mock-top { color: var(--forest); }
+
+    .mock-btn {
+      background: var(--forest);
+      color: #FFFFFF;
+      font-size: 9.4px;
+      font-weight: 800;
+      text-align: center;
+      padding: 5.5px 6px;
+      border-radius: 6px;
+      margin-top: 5px;
+    }
+
+    .mock-btn.sand {
+      background: var(--sand);
+      color: #1C1917;
+    }
+
+    .mock-screen strong { color: #FFFFFF; }
+    .mock-screen.light strong { color: #1C1917; }
+
+    .mock-row {
+      background: rgba(255,255,255,0.08);
+      border-radius: 5px;
+      padding: 4px 6px;
+      font-size: 9.2px;
+      margin-top: 4px;
+      display: flex;
+      justify-content: space-between;
+      color: #E7E5E0;
+    }
+
+    .mock-screen.light .mock-row {
+      background: #FFFFFF;
+      border: 1px solid #E2DFD9;
+      color: #1C1917;
+    }
+
+    /* FAQ & TIMELINE */
+    .faq-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 11px 12px;
+    }
+
+    .faq-q {
+      font-size: 11.8px;
+      font-weight: 800;
+      color: var(--charcoal);
+      margin-bottom: 4px;
+      line-height: 1.28;
+    }
+
+    .faq-a {
+      font-size: 10.9px;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+
+    .steps-bar {
+      background: linear-gradient(90deg, #FAFAF8 0%, #F2F6F4 100%);
+      border: 1px solid var(--forest-border);
+      border-radius: 11px;
+      padding: 12px 13px;
+    }
+
+    .step-item {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 9px 10px;
+    }
+
+    .step-num {
+      font-size: 9.6px;
+      font-weight: 800;
+      color: var(--forest);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 2px;
+    }
+
+    /* PAGE 4: PRICING & CLOSING */
+    .plan-card {
+      background: #FFFFFF;
+      border: 1.5px solid var(--line);
+      border-radius: 13px;
+      padding: 14px 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+    }
+
+    .plan-card.featured {
+      background: linear-gradient(180deg, #F2F6F4 0%, #FFFFFF 40%);
+      border: 2px solid var(--forest);
+      box-shadow: 0 6px 18px rgba(27, 67, 50, 0.08);
+    }
+
+    .plan-ribbon {
+      position: absolute;
+      top: -10px;
+      right: 14px;
+      background: var(--forest);
+      color: #FFFFFF;
+      font-size: 9.2px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      padding: 3px 10px;
+      border-radius: 999px;
+    }
+
+    .plan-name { font-size: 14px; font-weight: 800; color: var(--charcoal); margin-bottom: 2px; }
+    .plan-sub { font-size: 11px; color: var(--soft); font-weight: 600; margin-bottom: 9px; }
+
+    .plan-price {
+      font-size: 27px;
+      font-weight: 800;
+      color: var(--charcoal);
+      letter-spacing: -0.7px;
+      line-height: 1.05;
+      margin-bottom: 4px;
+    }
+
+    .plan-price span { font-size: 12px; font-weight: 600; color: var(--soft); letter-spacing: 0; }
+
+    .saving-pill {
+      display: inline-block;
+      background: var(--bronze-bg);
+      border: 1px solid var(--bronze-border);
+      color: var(--bronze);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 9px;
+    }
+
+    .plan-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4.5px;
+      margin-top: 3px;
+    }
+
+    .plan-list li {
+      font-size: 11px;
+      color: var(--charcoal-mid);
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      line-height: 1.34;
+    }
+
+    .scale-note {
+      background: var(--bronze-bg);
+      border: 1px dashed var(--bronze-border);
+      border-radius: 9px;
+      padding: 8px 12px;
+      font-size: 10.9px;
+      color: var(--charcoal-mid);
+      margin-top: 9px;
+      margin-bottom: 10px;
+      line-height: 1.38;
+    }
+
+    .monthly-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 11px;
+    }
+
+    .cta-box {
+      background: linear-gradient(135deg, #1C1917 0%, #292524 100%);
+      color: #FFFFFF;
+      border-radius: 13px;
+      padding: 14px 17px;
+      border: 1px solid #35302B;
+    }
+
+    .cta-steps {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin: 9px 0 11px 0;
+    }
+
+    .cta-step {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 9px;
+      padding: 9px 11px;
+    }
+
+    .cta-step-title {
+      font-size: 11.2px;
+      font-weight: 800;
+      color: var(--sand);
+      margin-bottom: 3px;
+    }
+
+    .cta-step p { font-size: 10.7px; color: #E7E5E0; line-height: 1.35; }
+
+    .contact-strip {
+      border-top: 1px solid rgba(255, 255, 255, 0.14);
+      padding-top: 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.2px;
+    }
+
+    .contact-strip .label {
+      font-size: 9.2px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #A8A29E;
+      margin-bottom: 2px;
+    }
+
+    .contact-strip .val { font-weight: 700; color: #FAF9F6; }
+    .contact-strip .val.accent { color: var(--sand); }
+  </style>
+</head>
+<body>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 1: PORTADA EJECUTIVA · SOLUCIÓN INTEGRAL LLAVE EN MANO          -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Propuesta Integral · Centro Médico</span>
+      </div>
+      <div class="top-meta">Presupuesto Llave en Mano · Paraná</div>
+    </div>
+
+    <div class="hero">
+      <div class="eyebrow">Solución Integral de Atención y Sala de Espera · Inversión Inicial $0</div>
+      <h1>Fin del teléfono colapsado y sala de espera ordenada, en un solo sistema</h1>
+      <p class="lead">
+        Una solución pensada a medida para su <strong>Centro Médico</strong> que unifica los tres frentes críticos de la jornada:
+        <strong>atención automática del teléfono fijo</strong> (especialmente diseñada para adultos mayores),
+        <strong>secretaria virtual en WhatsApp oficial 24/7</strong> y <strong>gestión de sala de espera</strong> con tablet en recepción, llamador en el celular del médico y pantalla en el televisor — <strong>sin comprar equipamiento de entrada</strong>.
+      </p>
+      <div class="hero-pills">
+        <span class="hero-pill accent">Teléfono Fijo (Adultos Mayores)</span>
+        <span class="hero-pill">Sofía WhatsApp 24/7</span>
+        <span class="hero-pill">Tablet + Médico + TV</span>
+        <span class="hero-pill accent">$0 Inversión Inicial</span>
+      </div>
+    </div>
+
+    <!-- 3 KPIs -->
+    <div class="grid-3" style="margin-bottom: 13px;">
+      <div class="kpi-card">
+        <div class="kpi-num">0 llamadas perdidas</div>
+        <div class="kpi-label">Su mismo teléfono fijo atiende siempre al instante. Pensado para adultos mayores que no usan WhatsApp.</div>
+      </div>
+      <div class="kpi-card bronze">
+        <div class="kpi-num">3 pantallas en vivo</div>
+        <div class="kpi-label">Tablet táctil en recepción, botón en el celular del médico (sin salir del box) y aviso sonoro en el TV.</div>
+      </div>
+      <div class="kpi-card charcoal">
+        <div class="kpi-num">$0 de arranque</div>
+        <div class="kpi-label">Proveemos la tablet y su soporte en comodato. Al cumplir el mes 6, la cuota mensual baja automáticamente.</div>
+      </div>
+    </div>
+
+    <!-- 4 MÓDULOS INCLUIDOS (RESUMEN VISUAL) -->
+    <div style="margin-bottom: 12px;">
+      <div class="eyebrow-dark">Alcance del proyecto integral</div>
+      <h2 style="margin-bottom: 8px;">Todo incluido en una sola plataforma, sin proveedores sueltos</h2>
+      <div class="grid-4">
+        <div class="flow-step" style="border-top: 2.5px solid var(--forest);">
+          <div class="flow-num">01 · Teléfono Fijo</div>
+          <h4>Atención Telefónica IA</h4>
+          <p>Atiende su mismo fijo sin dar ocupado, registra el pedido hablado del paciente mayor y lo ordena en recepción.</p>
+        </div>
+        <div class="flow-step" style="border-top: 2.5px solid var(--forest-mid);">
+          <div class="flow-num">02 · WhatsApp 24/7</div>
+          <h4>Sofía AI Oficial</h4>
+          <p>Responde texto y audios 24/7, informa horarios y coberturas, agenda turnos y ordena pedidos de recetas.</p>
+        </div>
+        <div class="flow-step" style="border-top: 2.5px solid var(--bronze);">
+          <div class="flow-num">03 · Recepción</div>
+          <h4>Tablet de Check-In</h4>
+          <p>Provista por SOF-IA. El paciente llega, toca la pantalla táctil y queda anunciado automáticamente en la cola.</p>
+        </div>
+        <div class="flow-step" style="border-top: 2.5px solid var(--charcoal);">
+          <div class="flow-num">04 · Consultorio y TV</div>
+          <h4>Llamador + Pantalla TV</h4>
+          <p>El médico toca 1 botón en su celular desde el box y el TV de sala de espera anuncia al paciente con aviso sonoro (ding-dong) y voz opcional.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ANTES VS DESPUÉS -->
+    <div class="grid-2" style="margin-bottom: 12px;">
+      <div class="compare-card before">
+        <div class="compare-title">Hoy · El cuello de botella diario</div>
+        <ul class="clean-list">
+          <li><span class="mark-x">✕</span><span><strong>Teléfono fijo colapsado:</strong> pacientes mayores llaman reiteradas veces, da ocupado o nadie alcanza a atender, generando reclamos.</span></li>
+          <li><span class="mark-x">✕</span><span><strong>Recepción saturada:</strong> mostrador, teléfono y WhatsApp interrumpiéndose al mismo tiempo.</span></li>
+          <li><span class="mark-x">✕</span><span><strong>Interrupciones en consultorio:</strong> el profesional debe salir del box al pasillo para llamar al siguiente paciente.</span></li>
+          <li><span class="mark-x">✕</span><span><strong>Desembolsos altos:</strong> otras soluciones exigen comprar equipamiento y pagar instalaciones costosas de entrada.</span></li>
+        </ul>
+      </div>
+
+      <div class="compare-card after">
+        <div class="compare-title">Con SOF-IA Integral · Atención ordenada</div>
+        <ul class="clean-list">
+          <li><span class="mark-ok">✓</span><span><strong>Teléfono fijo siempre atendido:</strong> nadie vuelve a escuchar tono ocupado; cada pedido hablado queda transcripto y ordenado.</span></li>
+          <li><span class="mark-ok">✓</span><span><strong>WhatsApp oficial 24/7:</strong> afiliados y familiares sacan turnos o piden recetas en segundos sin frenar a secretaría.</span></li>
+          <li><span class="mark-ok">✓</span><span><strong>Llamado desde el celular del médico:</strong> un toque dentro del box y el TV llama al paciente con aviso sonoro (ding-dong) y voz opcional.</span></li>
+          <li><span class="mark-ok">✓</span><span><strong>Inversión inicial $0:</strong> un único abono mensual previsible, con tablet incluida y baja automática desde el mes 7.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="callout-banner">
+      <div class="callout-icon">
+        <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <polyline points="9 12 11 14 15 10"/>
+        </svg>
+      </div>
+      <div style="font-size: 11.4px; color: var(--charcoal-mid); line-height: 1.4;">
+        <strong>Un solo responsable técnico local en Paraná:</strong> en lugar de coordinar tres proveedores distintos (telefonía, turnero de sala de espera y bot de WhatsApp), SOF-IA integra, instala y mantiene todo bajo un mismo sistema.
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Propuesta Integral Llave en Mano para Centro Médico · sof-ia.site</span>
+    <span class="page-num">Página 1 de 4</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 2: PILAR 1 (TELÉFONO FIJO ADULTOS MAYORES) + PILAR 2 (SOFÍA WA) -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Atención Multicanal</span>
+      </div>
+      <div class="top-meta">Teléfono Fijo (Adultos Mayores) + WhatsApp Oficial</div>
+    </div>
+
+    <div style="margin-bottom: 10px;">
+      <div class="eyebrow-dark">Prioridad #1 del Centro Médico</div>
+      <h2>Atención automática del teléfono fijo + Sofía en WhatsApp 24/7</h2>
+    </div>
+
+    <!-- PILAR 1: TELÉFONO FIJO -->
+    <div class="pillar-box featured">
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 9px;">
+        <div>
+          <span class="step-badge">Pilar 1 · Resuelve el mayor cuello de botella</span>
+          <h3 style="font-size: 14.5px; margin-bottom: 3px;">Atención Telefónica Inteligente sobre su mismo Teléfono Fijo</h3>
+          <p style="font-size: 11.3px; line-height: 1.42;">
+            Diseñada especialmente para <strong>adultos mayores que llaman desde su línea fija y no utilizan WhatsApp</strong>.
+            Se conecta mediante desvío automático por ocupado o sin respuesta desde su número actual (sin cambiar el teléfono que los pacientes ya conocen).
+            Si secretaría está libre, atiende normal; si está ocupada o fuera de horario, el sistema contesta al instante.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom: 9px;">
+        <div class="flow-step">
+          <div class="flow-num">Paso 1 · Atiende en 1 ring</div>
+          <h4>Voz cálida, pausada y clara</h4>
+          <p>Nunca más da ocupado ni suena sin respuesta. Una voz amigable saluda despacio: informa horarios/coberturas o invita al paciente a decir su pedido sin menús difíciles.</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-num">Paso 2 · El paciente habla normal</div>
+          <h4>Sin botones ni WhatsApp</h4>
+          <p>El adulto mayor dice con tranquilidad su nombre, su teléfono de contacto y qué turno o receta necesita (y el sistema además registra el número entrante si viene visible como respaldo).</p>
+        </div>
+        <div class="flow-step">
+          <div class="flow-num">Paso 3 · IA transcribe y ordena</div>
+          <h4>Tarjeta lista en recepción</h4>
+          <p>En 3 segundos la IA transcribe la llamada y envía una ficha limpia a secretaría (<strong>Paciente, Teléfono y Motivo</strong>) para confirmar el turno en orden y sin estrés.</p>
+        </div>
+      </div>
+
+      <!-- MINI EJEMPLO TARJETA DE LLAMADA -->
+      <div style="background: #FFFFFF; border: 1px solid var(--forest-border); border-radius: 9px; padding: 9px 11px; display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 12px; align-items: center;">
+        <div style="font-size: 10.8px; color: var(--charcoal-mid); line-height: 1.38;">
+          <div style="font-size: 9.6px; font-weight: 800; color: var(--forest); text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">
+            Así recibe secretaría cada llamado atendido automáticamente:
+          </div>
+          <strong>Llamada #14 · Teléfono:</strong> (0343) 422-XXXX · <em>10:14 hs</em><br>
+          <strong>Paciente:</strong> Marta Rodríguez · <strong>Motivo:</strong> Solicita turno con Clínica Médica para control de presión esta semana por la mañana.
+        </div>
+        <div style="background: var(--bronze-bg); border: 1px solid var(--bronze-border); border-radius: 7px; padding: 7px 9px; font-size: 10.3px; color: var(--charcoal-mid); line-height: 1.35;">
+          <strong style="color: var(--bronze);">Resultado inmediato:</strong> fin de los reclamos por falta de atención. Secretaría devuelve 10 llamados ordenados en minutos, sabiendo exactamente qué necesita cada paciente.
+        </div>
+      </div>
+    </div>
+
+    <!-- PILAR 2: SOFÍA AI WHATSAPP -->
+    <div class="pillar-box" style="margin-bottom: 0;">
+      <div style="display: grid; grid-template-columns: 1.04fr 0.96fr; gap: 13px; align-items: stretch;">
+        <div style="display: flex; flex-direction: column; justify-content: space-between;">
+          <div>
+            <span class="step-badge stone">Pilar 2 · Ya operativo y listo para probar hoy</span>
+            <h3 style="font-size: 14.2px; margin-bottom: 5px;">Sofía AI — Secretaria Virtual en WhatsApp Oficial 24/7</h3>
+            <p style="font-size: 11.2px; line-height: 1.42; margin-bottom: 8px;">
+              Mientras el teléfono fijo atiende a quienes prefieren llamar, <strong>Sofía descongestiona el 100% de las consultas por WhatsApp</strong> (texto y notas de voz) las 24 horas sobre la API oficial de Meta.
+            </p>
+            <ul class="clean-list" style="gap: 5px;">
+              <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Turnos e información oficial 24/7:</strong> horarios, especialidades, coberturas médicas y dirección sin saturar recepción.</span></li>
+              <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Pedidos de recetas ordenados:</strong> reúne nombre, DNI/afiliado, cobertura y medicación antes de avisar a secretaría.</span></li>
+              <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Cero improvisación:</strong> si una consulta excede lo cargado, Sofía jamás inventa — la deriva con ficha ordenada a recepción.</span></li>
+              <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Conector Centinela opcional:</strong> si el centro usa planilla Excel en PC, sincroniza en silencio sin cambiar su rutina.</span></li>
+            </ul>
+          </div>
+          <a href="https://sof-ia.site/demo-sofia" style="display: block; text-decoration: none; margin-top: 8px; font-size: 10.5px; color: var(--forest); font-weight: 700; background: var(--forest-bg); border: 1px solid var(--forest-border); padding: 6.5px 10px; border-radius: 7px;">
+            Demo interactiva disponible hoy → sof-ia.site/demo-sofia
+          </a>
+        </div>
+
+        <div class="wa-box">
+          <div class="wa-top">
+            <span>Sofía · Centro Médico</span>
+            <span class="sub">WhatsApp Oficial 24/7</span>
+          </div>
+          <div class="wa-body">
+            <div class="bubble in">Hola! Quiero sacar turno para mi mamá y saber si atienden su obra social.</div>
+            <div class="bubble out">
+              <div class="sender">Sofía · Atención 24/7</div>
+              ¡Hola! Sí, trabajamos con su cobertura. Tenemos horarios disponibles mañana a las <strong>9:30 hs</strong> o jueves <strong>16:00 hs</strong>. ¿Cuál le queda más cómodo?
+            </div>
+            <div class="bubble in">Mañana 9:30 hs perfecto. También necesita renovar Losartán 50mg.</div>
+            <div class="bubble out">
+              <div class="sender">Sofía · Confirmado</div>
+              ¡Listo! Turno reservado para mañana <strong>9:30 hs</strong> y pedido de receta enviado en forma ordenada a secretaría.
+            </div>
+            <div class="bubble in" style="background: #F5F4F1; border-left: 3px solid var(--forest); font-size: 9.7px;">
+              <strong>Vista Secretaría:</strong> Turno agendado + tarjeta de receta registrada sin interrumpir el mostrador.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="callout-banner" style="margin-top: 12px;">
+      <div class="callout-icon">
+        <svg class="ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/>
+        </svg>
+      </div>
+      <div style="font-size: 11.2px; color: var(--charcoal-mid); line-height: 1.4;">
+        <strong>Dos canales, una sola recepción ordenada:</strong> tanto los llamados del adulto mayor al teléfono fijo como las consultas por WhatsApp llegan ordenados en tarjetas a recepción sin pisarse entre sí, y dirección recibe un resumen claro del día.
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Propuesta Integral Llave en Mano para Centro Médico · sof-ia.site</span>
+    <span class="page-num">Página 2 de 4</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 3: PILAR 3 (SALA DE ESPERA: TABLET + MÉDICO + TV) & PUESTA VIVO -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Sala de Espera Inteligente</span>
+      </div>
+      <div class="top-meta">Tablet Recepción · Celular del Médico · Smart TV</div>
+    </div>
+
+    <div style="margin-bottom: 10px;">
+      <div class="eyebrow-dark">Pilar 3 · Experiencia moderna dentro del centro</div>
+      <h2>Del mostrador al televisor en menos de 1 segundo, sin salir del consultorio</h2>
+      <p style="font-size: 11.4px; margin-top: 2px;">
+        Tres pantallas sincronizadas en tiempo real sobre el mismo sistema de Sofía. Sin software complejo que instalar ni licencias extra por pantalla.
+      </p>
+    </div>
+
+    <!-- 3 DISPOSITIVOS EN VIVO -->
+    <div class="grid-3" style="margin-bottom: 13px;">
+      <!-- 1. TABLET -->
+      <div class="device-card">
+        <div>
+          <span class="step-badge">1 · Recepción (Incluida)</span>
+          <h3>Tablet Táctil de Llegada</h3>
+          <p style="font-size: 10.7px; line-height: 1.38; margin-bottom: 8px;">
+            Provista por SOF-IA con soporte de mostrador. Botones grandes pensados para todas las edades: el paciente anuncia su llegada con un toque.
+          </p>
+          <div class="mock-screen light">
+            <div class="mock-top"><span>Centro Médico</span><span>Check-in</span></div>
+            <div style="font-size: 10px; font-weight: 800; text-align: center; margin-bottom: 4px;">¡Bienvenido! Toque una opción:</div>
+            <div class="mock-btn">TENGO TURNO CON MÉDICO</div>
+            <div class="mock-row"><span>Retirar Receta / Orden</span><span>→</span></div>
+            <div class="mock-row"><span>Consulta en Secretaría</span><span>→</span></div>
+          </div>
+        </div>
+        <div style="font-size: 10.1px; color: var(--forest); font-weight: 700;">
+          ✓ Si reservó por Sofía, lo reconoce por DNI
+        </div>
+      </div>
+
+      <!-- 2. CELULAR MÉDICO -->
+      <div class="device-card bronze">
+        <div>
+          <span class="step-badge bronze">2 · Dentro del Box</span>
+          <h3>Llamador en el Celular</h3>
+          <p style="font-size: 10.7px; line-height: 1.38; margin-bottom: 8px;">
+            El médico abre un acceso directo seguro en su celular (sin instalar apps), ve quién aguarda afuera y llama al siguiente sin salir del consultorio.
+          </p>
+          <div class="mock-screen">
+            <div class="mock-top"><span>Consultorio 1</span><span>En espera: 3</span></div>
+            <div class="mock-row"><span><strong>1.</strong> Juan Pérez</span><span>09:30</span></div>
+            <div class="mock-row"><span><strong>2.</strong> Marta Gómez</span><span>09:45</span></div>
+            <div class="mock-btn sand">LLAMAR A JUAN PÉREZ →</div>
+            <div style="font-size: 8.6px; text-align: center; color: #A8A29E; margin-top: 4px;">Repetir llamado · Marcar atendido</div>
+          </div>
+        </div>
+        <div style="font-size: 10.1px; color: var(--bronze); font-weight: 700;">
+          ✓ 1 toque desde el celular o PC del box
+        </div>
+      </div>
+
+      <!-- 3. TELEVISOR -->
+      <div class="device-card charcoal">
+        <div>
+          <span class="step-badge stone">3 · Sala de Espera</span>
+          <h3>Pantalla en el Televisor</h3>
+          <p style="font-size: 10.7px; line-height: 1.38; margin-bottom: 8px;">
+            Apenas el médico toca su celular, el Smart TV de sala de espera emite un tono claro (<em>"ding-dong"</em> + voz opcional) y muestra el turno en letras gigantes.
+          </p>
+          <div class="mock-screen">
+            <div class="mock-top"><span>Turno Llamado</span><span>09:32 hs</span></div>
+            <div style="background: #1B4332; border-radius: 6px; padding: 7px 6px; text-align: center; margin-bottom: 5px;">
+              <div style="font-size: 12px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.2px;">JUAN PÉREZ</div>
+              <div style="font-size: 9.5px; font-weight: 700; color: #DFC092; margin-top: 1px;">CONSULTORIO 1</div>
+            </div>
+            <div style="font-size: 8.5px; color: #D6D3CD; display: flex; justify-content: space-between;">
+              <span>Anterior: Ana Ruiz</span><span>Box 1</span>
+            </div>
+          </div>
+        </div>
+        <div style="font-size: 10.1px; color: var(--charcoal); font-weight: 700;">
+          ✓ Cartel gigante + ding-dong (voz opcional)
+        </div>
+      </div>
+    </div>
+
+    <!-- PREGUNTAS CLAVE PARA LA COMISIÓN -->
+    <div style="margin-bottom: 12px;">
+      <div class="eyebrow-dark">Claridad técnica para la decisión</div>
+      <h2 style="font-size: 18.5px; margin-bottom: 7px;">Preguntas frecuentes de la comisión directiva y recepción</h2>
+      <div class="grid-2" style="gap: 9px;">
+        <div class="faq-card">
+          <div class="faq-q">¿El centro debe comprar la tablet o equipamiento costoso?</div>
+          <div class="faq-a">No. <strong>SOF-IA provee la tablet de 10" y su soporte fijo de mostrador en comodato con $0 de inversión inicial</strong>. Para la sala de espera se utiliza el Smart TV que ya posea el centro (o un adaptador HDMI económico si el televisor no fuera Smart).</div>
+        </div>
+        <div class="faq-card">
+          <div class="faq-q">¿Hay que cambiar el número de teléfono fijo de siempre?</div>
+          <div class="faq-a">No. Se mantiene <strong>exactamente el mismo número fijo histórico</strong> del consultorio. Activamos desvío automático por ocupado o falta de respuesta (o portabilidad VoIP si prefieren líneas simultáneas) para que ningún afiliado deba aprender un número nuevo.</div>
+        </div>
+        <div class="faq-card">
+          <div class="faq-q">¿Qué pasa si un paciente mayor no sabe usar la tablet?</div>
+          <div class="faq-a">La pantalla tiene letra muy grande y solo 2 o 3 botones claros. Además, la secretaria también puede anunciar al paciente con un clic desde su panel en caso de que necesite asistencia en mostrador.</div>
+        </div>
+        <div class="faq-card">
+          <div class="faq-q">¿Interrumpe la atención durante la instalación?</div>
+          <div class="faq-a">Jamás. Todo se configura en paralelo y las pruebas se realizan fuera del horario pico. El día de la puesta en marcha se acompaña personalmente a recepción y al profesional en Paraná.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PLAN DE IMPLEMENTACIÓN -->
+    <div class="steps-bar">
+      <div class="inline-head" style="margin-bottom: 8px;">
+        <span class="inline-icon-sm forest">
+          <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+        </span>
+        <span style="font-size: 12.6px; font-weight: 800; color: var(--charcoal);">Implementación rápida y ordenada en 2 semanas</span>
+      </div>
+      <div class="grid-3" style="gap: 9px;">
+        <div class="step-item">
+          <div class="step-num">Semana 1 · Relevamiento y Canales</div>
+          <div style="font-size: 10.7px; color: var(--muted); line-height: 1.36;">Cargamos horarios, coberturas y reglas en <strong>Sofía WhatsApp</strong> y configuramos el desvío de la <strong>línea fija</strong> hacia el buzón inteligente.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">Semana 2 · Sala de Espera</div>
+          <div style="font-size: 10.7px; color: var(--muted); line-height: 1.36;">Entregamos e instalamos la <strong>tablet en recepción</strong>, vinculamos el <strong>Smart TV</strong> y dejamos listo el botón llamador en el <strong>celular del médico</strong>.</div>
+        </div>
+        <div class="step-item">
+          <div class="step-num">Puesta en Vivo · Acompañada</div>
+          <div style="font-size: 10.7px; color: var(--muted); line-height: 1.36;">Prueba integral en vivo con recepción y el profesional, ajustes finos de volumen/mensajes y soporte local permanente.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Propuesta Integral Llave en Mano para Centro Médico · sof-ia.site</span>
+    <span class="page-num">Página 3 de 4</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 4: PROPUESTA ECONÓMICA TRANSPARENTE Y PRÓXIMOS PASOS            -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="top-bar">
+      <div class="brand">
+        <span>SOF<span class="ia">-IA</span></span>
+        <span class="brand-tag">Propuesta Económica</span>
+      </div>
+      <div class="top-meta">Inversión Inicial $0 · Baja Automática Mes 7</div>
+    </div>
+
+    <div style="margin-bottom: 10px;">
+      <div class="eyebrow-dark">Presupuesto integral llave en mano · 1 Consultorio</div>
+      <h2>Inversión transparente, sin desembolso inicial y con baja programada</h2>
+    </div>
+
+    <!-- ESTRUCTURA EN 2 ETAPAS (MESES 1-6 Y MES 7+) -->
+    <div class="grid-2">
+      <!-- ETAPA 1: MESES 1 A 6 -->
+      <div class="plan-card featured">
+        <div class="plan-ribbon">Inversión Inicial $0</div>
+        <div>
+          <div class="plan-name">Meses 1 a 6 · Puesta en Marcha + Equipo</div>
+          <div class="plan-sub">Incluye tablet en comodato + amortización sin interés</div>
+          <div class="plan-price">$185.000 <span>/ mes</span></div>
+          <div class="saving-pill">Cero desembolso inicial en compra de hardware ni instalación</div>
+          <ul class="plan-list">
+            <li><span class="mark-ok">✓</span><span><strong>Atención automática del teléfono fijo:</strong> atiende siempre sin tono ocupado, transcribe y ordena cada llamado (hasta 1.000 llamadas/mes).</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Sofía AI en WhatsApp Oficial 24/7:</strong> turnos, recetas, coberturas, Vista Secretaría y Modo Jefe.</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Sala de Espera Inteligente:</strong> Tablet 10" + soporte de mostrador (comodato) + llamador en celular del médico + pantalla TV con aviso sonoro.</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Instalación, calibración y soporte local</strong> en Paraná incluidos.</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ETAPA 2: DESDE MES 7 -->
+      <div class="plan-card">
+        <div>
+          <div class="plan-name">Desde el Mes 7 · Cuota Fija Definitiva</div>
+          <div class="plan-sub">Baja automática al quedar amortizado el equipamiento</div>
+          <div class="plan-price">$139.000 <span>/ mes</span></div>
+          <div style="font-size: 10.4px; color: var(--forest); font-weight: 700; margin-bottom: 9px;">Ahorro automático de $46.000/mes desde el séptimo mes</div>
+          <ul class="plan-list">
+            <li><span class="mark-ok">✓</span><span><strong>100% de los 4 módulos activos 24/7:</strong> Teléfono Fijo IA + Sofía WhatsApp + Tablet Recepción + Llamador Médico y TV.</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Infraestructura completa incluida:</strong> servidores en la nube 365 días, telefonía VoIP local, WhatsApp oficial y motor de IA.</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Ajustes sin costos ocultos:</strong> cambios de horarios, coberturas, mensajes de voz o médicos incluidos.</span></li>
+            <li><span class="mark-ok">✓</span><span><strong>Sin permanencia forzosa:</strong> el centro continúa mes a mes por resultados reales.</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="scale-note">
+      <strong>Ampliación opcional a futuro (no obligatoria):</strong> si en una segunda etapa el centro deseara que el teléfono fijo además mantenga <strong>conversación hablada en vivo para agendar turnos automáticamente por voz</strong> (Sofía Voz IA en Vivo), podrá activarse en cualquier momento como módulo adicional con pack de 500 minutos mensuales (<strong>+$110.000/mes</strong>), sin modificar el resto del sistema.
+    </div>
+
+    <!-- CONDICIONES CLARAS PARA LA COMISIÓN -->
+    <div class="monthly-box">
+      <div class="inline-head" style="margin-bottom: 7px;">
+        <span class="inline-icon-sm stone">
+          <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
+            <line x1="16" y1="13" x2="8" y2="13"/>
+            <line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+        </span>
+        <span style="font-size: 12.8px; font-weight: 800; color: var(--charcoal);">Condiciones comerciales claras (para evaluación y comparativa)</span>
+      </div>
+      <div class="grid-2" style="gap: 10px;">
+        <ul class="clean-list" style="gap: 5px;">
+          <li style="font-size: 10.8px;"><span class="mark-ok">✓</span><span><strong>Comodato de equipamiento:</strong> la tablet de recepción y su soporte se entregan en comodato sin costo inicial. Ante baja previa al mes 6, el equipo se reintegra en buen estado; cumplido el mes 6 queda bonificado para el centro.</span></li>
+          <li style="font-size: 10.8px;"><span class="mark-ok">✓</span><span><strong>Televisor de sala de espera:</strong> utiliza el Smart TV existente del consultorio (no incluye provisión de televisor; si fuera TV convencional se conecta mediante adaptador HDMI).</span></li>
+        </ul>
+        <ul class="clean-list" style="gap: 5px;">
+          <li style="font-size: 10.8px;"><span class="mark-ok">✓</span><span><strong>Volumen incluido:</strong> consultas entrantes ilimitadas en WhatsApp oficial y hasta 1.000 llamadas/mes en el sistema telefónico inteligente.</span></li>
+          <li style="font-size: 10.8px;"><span class="mark-ok">✓</span><span><strong>Actualización y validez de la oferta:</strong> precio congelado durante los primeros 6 meses; luego el abono se actualiza únicamente cada 6 meses por IPC oficial (sin contratos anuales). Los valores de este presupuesto se mantienen vigentes por 30 días para su aprobación.</span></li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- CTA CLOSING -->
+    <div class="cta-box">
+      <div class="eyebrow" style="margin-bottom: 3px;">Próximos pasos</div>
+      <div style="font-family: 'Newsreader', Georgia, serif; font-size: 19.5px; font-weight: 700; color: #FAF9F6; line-height: 1.2;">
+        Pruebe Sofía en vivo hoy y coordinemos una visita breve al consultorio
+      </div>
+
+      <div class="cta-steps">
+        <div class="cta-step">
+          <div class="cta-step-title">1 · Probar Sofía en WhatsApp ahora (2 min)</div>
+          <p style="margin-bottom: 7px;">Pruebe la atención automática desde su celular y vea el panel de secretaría en acción:</p>
+          <a href="https://sof-ia.site/demo-sofia" style="display: inline-block; background: #DFC092; color: #1C1917; font-size: 10.4px; font-weight: 800; padding: 5px 10px; border-radius: 6px; text-decoration: none;">Probar demo en vivo → sof-ia.site/demo-sofia</a>
+        </div>
+        <div class="cta-step">
+          <div class="cta-step-title">2 · Visita técnica sin cargo en Paraná</div>
+          <p>Visitamos el consultorio (20 minutos) para verificar la línea fija actual, la ubicación de la tablet en recepción y la conexión con el Smart TV.</p>
+        </div>
+      </div>
+
+      <div class="contact-strip">
+        <div>
+          <div class="label">Responsable directo</div>
+          <div class="val">Javier Coloma · SOF-IA</div>
+        </div>
+        <div>
+          <div class="label">WhatsApp directo</div>
+          <div class="val accent"><a href="https://wa.me/5493434536447" style="color: inherit; text-decoration: none;">+54 9 343 453-6447</a></div>
+        </div>
+        <div>
+          <div class="label">Sitio web</div>
+          <div class="val"><a href="https://sof-ia.site" style="color: inherit; text-decoration: none;">sof-ia.site</a></div>
+        </div>
+        <div>
+          <div class="label">Ubicación</div>
+          <div class="val">Paraná, Entre Ríos</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer-bar">
+    <span>SOF-IA · Propuesta Integral Llave en Mano para Centro Médico · sof-ia.site</span>
+    <span class="page-num">Página 4 de 4</span>
+  </div>
+</section>
+
+</body>
+</html>
