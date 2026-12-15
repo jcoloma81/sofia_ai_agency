@@ -279,6 +279,14 @@ def serve_manual_ventas_pdf():
     pdf_path = os.path.join(os.path.dirname(__file__), "docs", "MANUAL_VENTAS_Y_OBJECIONES_SOFIA.pdf")
     return FileResponse(pdf_path, media_type="application/pdf", filename="MANUAL_VENTAS_Y_OBJECIONES_SOFIA.pdf")
 
+# Dossier Ejecutivo Maestro para Centros Médicos (4 Pages A4)
+@app.get("/descargar-dossier-salud", response_class=FileResponse)
+@app.get("/dossier-salud", response_class=FileResponse)
+@app.get("/dossier-centros-medicos", response_class=FileResponse)
+def serve_dossier_centro_medico_pdf():
+    pdf_path = os.path.join(os.path.dirname(__file__), "docs", "Dossier_Centro_Medico_Sofia.pdf")
+    return FileResponse(pdf_path, media_type="application/pdf", filename="Dossier_Centro_Medico_Sofia.pdf")
+
 # Client-Facing Modo Jefe Guide & Pre-Delivery QA Checklist (2 Pages A4)
 @app.get("/modo-jefe", response_class=FileResponse)
 def serve_modo_jefe_html():
