@@ -213,12 +213,18 @@ async def test_public_demo_receta_and_out_of_kb_inquiry_show_mirror_and_never_po
 @pytest.mark.asyncio
 async def test_boss_can_test_public_link_and_exit_with_modo_jefe():
     db = next(get_db())
-    boss_phone = "5493434536447"
+    # Use a synthetic boss phone (mocked via is_boss_number) so running tests NEVER touches Javier's live session
+    boss_phone = "5493439998877"
     _cleanup_demo_tester(db, boss_phone)
+
+    def _fake_is_boss(p: str) -> bool:
+        return "".join(filter(str.isdigit, p or "")) == boss_phone
 
     try:
         req_enter = _FakeRequest({"phone": boss_phone, "message": "Hola, quiero probar la demo de Centro Médico"})
-        with patch("app.services.whatsapp.send_whatsapp_interactive_buttons", new_callable=AsyncMock) as mock_btns, \
+        with patch("app.routers.webhook.is_boss_number", side_effect=_fake_is_boss), \
+             patch("app.services.boss_mode.is_boss_number", side_effect=_fake_is_boss), \
+             patch("app.services.whatsapp.send_whatsapp_interactive_buttons", new_callable=AsyncMock) as mock_btns, \
              patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock) as mock_msg:
             res_enter = await receive_whatsapp_webhook(req_enter, db=db)
 
@@ -231,16 +237,31 @@ async def test_boss_can_test_public_link_and_exit_with_modo_jefe():
 
         # Exit back to Modo Jefe
         req_exit = _FakeRequest({"phone": boss_phone, "message": "modo jefe"})
-        with patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock):
+        with patch("app.routers.webhook.is_boss_number", side_effect=_fake_is_boss), \
+             patch("app.services.boss_mode.is_boss_number", side_effect=_fake_is_boss), \
+             patch("app.services.whatsapp.send_whatsapp_message", new_callable=AsyncMock):
             res_exit = await receive_whatsapp_webhook(req_exit, db=db)
         assert res_exit["status"] == "success"
+
+        # Regression: tapping demo_menu_turno even AFTER exiting or with a stale session in another tenant MUST route to demo_centro_medico
+        tenant_service.set_active_session(db, boss_phone, "iron_gym")
+        req_btn = _FakeRequest({
+            "phone": boss_phone,
+            "message": "1. Probar Turno",
+            "button_id": "demo_menu_turno"
+        })
+        with patch("app.routers.webhook.is_boss_number", side_effect=_fake_is_boss), \
+             patch("app.services.boss_mode.is_boss_number", side_effect=_fake_is_boss), \
+             patch("app.services.whatsapp.send_whatsapp_interactive_buttons", new_callable=AsyncMock) as mock_btn_turno:
+            res_btn = await receive_whatsapp_webhook(req_btn, db=db)
+        assert res_btn["status"] == "success"
+        assert res_btn["tenant"] == TenantService.PUBLIC_DEMO_SLUG
+        assert mock_btn_turno.await_count == 1
+        assert "Dra. Laura Gómez" in mock_btn_turno.await_args.kwargs["body_text"]
     finally:
         _cleanup_demo_tester(db, boss_phone)
-        boss_rec = db.query(Prospect).filter(Prospect.phone == boss_phone).first()
-        if boss_rec:
-            boss_rec.campaign = "boss_mode"
-            boss_rec.status = "director"
-            db.commit()
+        db.query(Prospect).filter(Prospect.phone == boss_phone).delete(synchronize_session=False)
+        db.commit()
 
 
 @pytest.mark.asyncio

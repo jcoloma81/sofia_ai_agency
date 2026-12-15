@@ -541,8 +541,8 @@ async def receive_whatsapp_webhook(
                     logger.info(f"🎯 Boss hashtag override routed to tenant '{t.slug}': message='{message}'")
                     break
 
-        # A2. Boss testing the public 1-click showroom link (sof-ia.site/demo-sofia)
-        elif TenantService.is_public_demo_trigger(message):
+        # A2. Boss testing the public 1-click showroom link (sof-ia.site/demo-sofia) or tapping its menu buttons
+        elif TenantService.is_public_demo_trigger(message) or (button_id and button_id.startswith("demo_menu_")):
             demo_t = TenantService.ensure_public_centro_medico_demo(db)
             if not boss_rec:
                 boss_rec = Prospect(phone=clean_phone, name="Javier Coloma (Director)", campaign="boss_mode", status="director")
@@ -678,27 +678,35 @@ async def receive_whatsapp_webhook(
     from app.services.tenant_service import tenant_service
     from app.services.tenant_dispatcher import tenant_dispatcher
 
-    tenant, cleaned_msg = tenant_service.resolve_incoming_tenant(db, clean_phone, message)
-    if not tenant and button_id:
+    tenant = None
+    cleaned_msg = message
+
+    # Explicit interactive button IDs MUST take priority over any stale session or owner_phone fallback
+    if button_id:
         try:
             from app.models.tenant import Appointment
             parts = button_id.split("_")
-            if (button_id.startswith("claim_apt_") or button_id.startswith("reject_apt_") or
-                button_id.startswith("cancel_apt_") or button_id.startswith("confirm_apt_")):
+            if button_id.startswith("demo_menu_"):
+                tenant = tenant_service.ensure_public_centro_medico_demo(db)
+                tenant_service.set_active_session(db, clean_phone, tenant.slug)
+            elif (button_id.startswith("claim_apt_") or button_id.startswith("reject_apt_") or
+                  button_id.startswith("cancel_apt_") or button_id.startswith("confirm_apt_")):
                 apt_id = int(parts[2])
                 apt = db.query(Appointment).filter(Appointment.id == apt_id).first()
                 if apt and apt.tenant:
                     tenant = apt.tenant
+                    tenant_service.set_active_session(db, clean_phone, tenant.slug)
             elif button_id.startswith("fast_track_"):
                 apt_id = int(parts[3])
                 apt = db.query(Appointment).filter(Appointment.id == apt_id).first()
                 if apt and apt.tenant:
                     tenant = apt.tenant
-            elif button_id.startswith("demo_menu_"):
-                tenant = tenant_service.ensure_public_centro_medico_demo(db)
-                tenant_service.set_active_session(db, clean_phone, tenant.slug)
+                    tenant_service.set_active_session(db, clean_phone, tenant.slug)
         except Exception as b_err:
             logger.error(f"Error resolving tenant from button_id {button_id}: {b_err}")
+
+    if not tenant:
+        tenant, cleaned_msg = tenant_service.resolve_incoming_tenant(db, clean_phone, message)
 
     if tenant:
         logger.info(f"🏢 Enterprise Tenant resolved: '{tenant.name}' ({tenant.slug}) for phone {clean_phone}")
