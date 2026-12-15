@@ -752,7 +752,7 @@ class TenantDispatcher:
         body = (
             "👋 *¡Bienvenido/a a la Demo Interactiva de Sofía!*\n\n"
             "Estás probando a Sofía como si fueras un paciente de *Centro Médico Demo* "
-            "*(3 profesionales: Clínica Médica / PAMI, Cardiología y Odontología)*.\n\n"
+            "*(3 profesionales: Clínica Médica, Cardiología y Odontología)*.\n\n"
             "Elegí qué querés probar primero — en 2 minutos vas a ver cómo funciona *tanto para el paciente como para secretaría*:"
         )
         if is_boss:

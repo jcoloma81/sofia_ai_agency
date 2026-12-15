@@ -72,8 +72,8 @@ class TenantService:
         tenant = db.query(Tenant).filter(Tenant.slug == TenantService.PUBLIC_DEMO_SLUG).first()
         kb_data = {
             "clinica": "Centro Médico Demo",
-            "profesional": "Dr. Martín Morales (Clínica Médica / PAMI), Dra. Laura Gómez (Cardiología) y Dr. Lucas Pereyra (Odontología)",
-            "especialidad": "Clínica Médica (PAMI), Cardiología y Odontología",
+            "profesional": "Dr. Martín Morales (Clínica Médica), Dra. Laura Gómez (Cardiología) y Dr. Lucas Pereyra (Odontología)",
+            "especialidad": "Clínica Médica, Cardiología y Odontología",
             "profesionales": [
                 "Dr. Martín Morales — Clínica Médica (PAMI, OSER [ex IOSPER], OSECAC, OSDE, Swiss Medical y Particular). Atiende lunes, miércoles y viernes de 8:30 a 12:30 hs, y martes y jueves de 15:00 a 19:30 hs.",
                 "Dra. Laura Gómez — Cardiología (OSER [ex IOSPER], OSDE, Swiss Medical, OSECAC y Particular). Atiende lunes, miércoles y viernes de 15:00 a 19:30 hs.",
@@ -123,7 +123,12 @@ class TenantService:
             db.commit()
             db.refresh(tenant)
             logger.info("✨ Auto-seeded public self-guided showroom tenant: demo_centro_medico")
-        elif not tenant.active or "self_guided_demo" not in (tenant.modules_enabled or "") or "OSER" not in (tenant.knowledge_base or ""):
+        elif (
+            not tenant.active
+            or "self_guided_demo" not in (tenant.modules_enabled or "")
+            or "OSER" not in (tenant.knowledge_base or "")
+            or "Clínica Médica / PAMI" in (tenant.knowledge_base or "")
+        ):
             tenant.active = True
             tenant.is_paused = False
             tenant.owner_phone = ""
