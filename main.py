@@ -395,26 +395,48 @@ def serve_dashboard():
     return FileResponse(dashboard_path)
 
 @app.get("/privacy")
+@app.get("/privacidad")
 def privacy_policy():
     from fastapi.responses import HTMLResponse
-    html = """<!DOCTYPE html><html><head><title>Política de Privacidad - Sofía AI</title><meta charset='utf-8'></head>
-    <body style='font-family:sans-serif;max-width:800px;margin:40px auto;line-height:1.6;color:#333;padding:20px;'>
-    <h1>Política de Privacidad de Sofía AI Agency</h1>
-    <p>Última actualización: Septiembre 2026</p>
-    <p>Sofía AI Agency respeta su privacidad y protege los datos personales recopilados exclusivamente para la gestión de consultas comerciales y atención al cliente a través de la API oficial de WhatsApp.</p>
-    <p>No compartimos datos personales con terceros ni comercializamos información de usuarios.</p>
-    <p>Para consultas o baja de datos, contacte a: colomajavier@gmail.com</p>
+    html = """<!DOCTYPE html><html lang="es"><head><title>Política de Privacidad - SOF-IA / Sofía AI</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+    <body style="font-family:system-ui,-apple-system,sans-serif;max-width:820px;margin:40px auto;line-height:1.65;color:#1e293b;padding:24px;">
+    <h1>Política de Privacidad — SOF-IA / Sofía AI Agency</h1>
+    <p><strong>Última actualización:</strong> Diciembre 2026</p>
+    <h2>1. Identificación del Titular Legal</h2>
+    <p>El sitio web <strong>https://sof-ia.site</strong> y la plataforma <strong>SOF-IA / Sofía AI Agency</strong> son operados bajo la titularidad legal de:</p>
+    <ul>
+      <li><strong>Nombre legal / Razón social:</strong> COLOMA FELIPE JAVIER (Felipe Javier Coloma)</li>
+      <li><strong>CUIT:</strong> 20-28647775-6</li>
+      <li><strong>Domicilio fiscal y comercial:</strong> Nogoyá 572, Paraná (CP 3100), Entre Ríos, Argentina</li>
+      <li><strong>Teléfono / WhatsApp comercial:</strong> +54 9 343 453-6447</li>
+      <li><strong>Correo electrónico:</strong> <a href="mailto:colomajavier@gmail.com">colomajavier@gmail.com</a></li>
+    </ul>
+    <h2>2. Datos Recopilados y Finalidad</h2>
+    <p>Respetamos su privacidad y protegemos los datos personales recopilados exclusivamente para la gestión de consultas comerciales, demostraciones interactivas, coordinación de turnos y atención al cliente a través de la API oficial de WhatsApp Cloud de Meta.</p>
+    <p>No vendemos, alquilamos ni compartimos datos personales con terceros ajenos a la prestación estricta del servicio solicitado.</p>
+    <h2>3. Conservación y Eliminación de Datos</h2>
+    <p>Usted puede solicitar el acceso, rectificación o eliminación definitiva de sus datos personales y de su historial de conversaciones en cualquier momento escribiendo a <a href="mailto:colomajavier@gmail.com">colomajavier@gmail.com</a> o vía WhatsApp al <strong>+54 9 343 453-6447</strong>. Las solicitudes se procesan en un plazo máximo de 72 horas hábiles.</p>
+    <hr style="margin-top:32px;border:none;border-top:1px solid #e2e8f0;">
+    <p style="font-size:13px;color:#64748b;">© 2026 COLOMA FELIPE JAVIER — CUIT 20-28647775-6 · Nogoyá 572, Paraná (3100), Entre Ríos, Argentina · <a href="/">Volver a sof-ia.site</a></p>
     </body></html>"""
     return HTMLResponse(content=html)
 
 @app.get("/terms")
+@app.get("/terminos")
 def terms_of_service():
     from fastapi.responses import HTMLResponse
-    html = """<!DOCTYPE html><html><head><title>Términos de Servicio - Sofía AI</title><meta charset='utf-8'></head>
-    <body style='font-family:sans-serif;max-width:800px;margin:40px auto;line-height:1.6;color:#333;padding:20px;'>
-    <h1>Términos de Servicio de Sofía AI Agency</h1>
-    <p>Al interactuar con nuestros canales automatizados, usted acepta el uso de inteligencia artificial para la asistencia y coordinación de demostraciones comerciales y pedidos.</p>
-    <p>Contacto: colomajavier@gmail.com</p>
+    html = """<!DOCTYPE html><html lang="es"><head><title>Términos de Servicio - SOF-IA / Sofía AI</title><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+    <body style="font-family:system-ui,-apple-system,sans-serif;max-width:820px;margin:40px auto;line-height:1.65;color:#1e293b;padding:24px;">
+    <h1>Términos de Servicio — SOF-IA / Sofía AI Agency</h1>
+    <p><strong>Última actualización:</strong> Diciembre 2026</p>
+    <h2>1. Titular del Servicio</h2>
+    <p>La plataforma <strong>SOF-IA / Sofía AI Agency</strong> (<strong>https://sof-ia.site</strong>) es provista y operada por <strong>COLOMA FELIPE JAVIER</strong> (CUIT 20-28647775-6), con domicilio en Nogoyá 572, Paraná (CP 3100), Entre Ríos, Argentina.</p>
+    <h2>2. Objeto y Uso del Servicio</h2>
+    <p>Al interactuar con nuestros canales automatizados sobre WhatsApp Cloud API oficial o utilizar nuestras soluciones de software, usted acepta el uso de inteligencia artificial para la asistencia en consultas comerciales, coordinación de turnos, gestión de pedidos y demostraciones del servicio.</p>
+    <h2>3. Contacto Legal y Soporte</h2>
+    <p>Para consultas comerciales, soporte técnico o asuntos legales, puede comunicarse a <a href="mailto:colomajavier@gmail.com">colomajavier@gmail.com</a> o al teléfono <strong>+54 9 343 453-6447</strong>.</p>
+    <hr style="margin-top:32px;border:none;border-top:1px solid #e2e8f0;">
+    <p style="font-size:13px;color:#64748b;">© 2026 COLOMA FELIPE JAVIER — CUIT 20-28647775-6 · Nogoyá 572, Paraná (3100), Entre Ríos, Argentina · <a href="/">Volver a sof-ia.site</a></p>
     </body></html>"""
     return HTMLResponse(content=html)
 
