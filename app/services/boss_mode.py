@@ -663,11 +663,16 @@ async def generate_boss_ai_response(
         .filter(Appointment.status.in_(["agendado", "confirmado", "en_oferta_lista_espera"]))\
         .order_by(Appointment.appointment_date.asc()).limit(15).all()
 
+    from app.services.appointment_service import format_dni_display
     clinic_agenda_lines = []
     for apt, t in clinic_apts:
         dt_str = apt.appointment_date.strftime("%d/%m/%Y a las %H:%M hs") if apt.appointment_date else "Sin fecha"
         doc_str = f" con {apt.doctor_or_service}" if apt.doctor_or_service else ""
-        clinic_agenda_lines.append(f"  • {t.name}: {apt.patient_name} (+{apt.patient_phone}) — {dt_str}{doc_str} [Estado: {apt.status}]")
+        dni_fmt = format_dni_display(getattr(apt, "patient_dni", None))
+        ins_str = (getattr(apt, "patient_insurance", None) or "").strip()
+        extra_bits = [b for b in (f"DNI {dni_fmt}" if dni_fmt else "", ins_str) if b]
+        extra_meta = f" [{' · '.join(extra_bits)}]" if extra_bits else ""
+        clinic_agenda_lines.append(f"  • {t.name}: {apt.patient_name}{extra_meta} (+{apt.patient_phone}) — {dt_str}{doc_str} [Estado: {apt.status}]")
     clinic_agenda_txt = "\n".join(clinic_agenda_lines) if clinic_agenda_lines else "Ninguno agendado actualmente."
 
     from app.services.directives import directives_service

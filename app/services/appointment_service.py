@@ -13,6 +13,45 @@ logger = logging.getLogger(__name__)
 def utc_now():
     return datetime.now(timezone.utc)
 
+def normalize_dni(raw_dni: Optional[str]) -> Optional[str]:
+    """
+    Normalizes an Argentine DNI / document ID to digits only (e.g. '28.410.520' -> '28410520')
+    so WhatsApp, Reception, and future Totem check-in always match reliably.
+    Returns None if empty or a placeholder like 'a confirmar' / 'no especificado'.
+    """
+    if not raw_dni:
+        return None
+    raw_str = str(raw_dni).strip()
+    if not raw_str:
+        return None
+    low = raw_str.lower()
+    if any(p in low for p in ("confirmar", "no especific", "no record", "sin dni", "desconoc", "pendiente", "n/a", "none")):
+        return None
+    digits = "".join(ch for ch in raw_str if ch.isdigit())
+    if len(digits) < 6 or len(digits) > 12:
+        return None
+    return digits
+
+def format_dni_display(raw_dni: Optional[str]) -> str:
+    """Formats a digits-only DNI for readable WhatsApp/report display (e.g. '28410520' -> '28.410.520')."""
+    digits = normalize_dni(raw_dni)
+    if not digits:
+        return ""
+    if len(digits) in (7, 8):
+        return f"{digits[:-6]}.{digits[-6:-3]}.{digits[-3:]}"
+    return digits
+
+def _format_patient_meta_suffix(apt: Appointment) -> str:
+    """Builds optional ' · DNI XX.XXX.XXX · Obra Social' suffix for reports without cluttering when absent."""
+    parts = []
+    dni_fmt = format_dni_display(getattr(apt, "patient_dni", None))
+    if dni_fmt:
+        parts.append(f"DNI {dni_fmt}")
+    ins = (getattr(apt, "patient_insurance", None) or "").strip()
+    if ins:
+        parts.append(ins)
+    return (" · " + " · ".join(parts)) if parts else ""
+
 def format_appointment_datetime(dt: datetime, include_day_name: bool = False) -> str:
     """
     Bulletproof Spanish date formatter for Argentina (UTC-3).
@@ -59,13 +98,21 @@ class AppointmentService:
         patient_phone: str,
         doctor_or_service: str,
         appointment_date: datetime,
-        notes: Optional[str] = None
+        notes: Optional[str] = None,
+        patient_dni: Optional[str] = None,
+        patient_insurance: Optional[str] = None
     ) -> Appointment:
         clean_phone = "".join(filter(str.isdigit, patient_phone))
+        clean_dni = normalize_dni(patient_dni)
+        clean_insurance = (patient_insurance or "").strip() or None
+        if clean_insurance and clean_insurance.lower() in ("none", "null", "n/a", "no especificado", "a confirmar"):
+            clean_insurance = None
         apt = Appointment(
             tenant_id=tenant_id,
             patient_name=patient_name.strip(),
             patient_phone=clean_phone,
+            patient_dni=clean_dni,
+            patient_insurance=clean_insurance,
             doctor_or_service=doctor_or_service.strip(),
             appointment_date=appointment_date,
             status="agendado",
@@ -960,21 +1007,24 @@ class AppointmentService:
             c_lines = ["\n✅ *CONFIRMADOS:*"]
             for apt in confirmed:
                 t_str = format_appointment_datetime(apt.appointment_date)
-                c_lines.append(f"• {t_str} — *{apt.patient_name}* ({apt.doctor_or_service})")
+                meta = _format_patient_meta_suffix(apt)
+                c_lines.append(f"• {t_str} — *{apt.patient_name}*{meta} ({apt.doctor_or_service})")
             sections.append("\n".join(c_lines))
 
         if reassigned:
             r_lines = ["\n🔄 *REASIGNADOS (Lista de Espera):*"]
             for apt in reassigned:
                 t_str = format_appointment_datetime(apt.appointment_date)
-                r_lines.append(f"• {t_str} — *{apt.patient_name}* ({apt.doctor_or_service})")
+                meta = _format_patient_meta_suffix(apt)
+                r_lines.append(f"• {t_str} — *{apt.patient_name}*{meta} ({apt.doctor_or_service})")
             sections.append("\n".join(r_lines))
 
         if unconfirmed:
             u_lines = ["\n⏳ *SIN CONFIRMAR:*"]
             for i, apt in enumerate(unconfirmed, 1):
                 t_str = format_appointment_datetime(apt.appointment_date)
-                u_lines.append(f"{i}. {t_str} — *{apt.patient_name}* ({apt.doctor_or_service}) [ID: {apt.id}]")
+                meta = _format_patient_meta_suffix(apt)
+                u_lines.append(f"{i}. {t_str} — *{apt.patient_name}*{meta} ({apt.doctor_or_service}) [ID: {apt.id}]")
             u_lines.append(
                 "\n👉 *¿Qué querés hacer?*\n"
                 "• Si sabés que vienen, respondé: *«mantener a [Nombre]»* o *«mantener todos»*.\n"

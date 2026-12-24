@@ -58,7 +58,7 @@ def run_auto_migrations(db_engine):
                 conn.execute(text("CREATE INDEX IF NOT EXISTS ix_prospects_email ON prospects (email)"))
                 conn.execute(text("CREATE INDEX IF NOT EXISTS ix_prospects_merchant_phone ON prospects (merchant_phone)"))
                 conn.execute(text("CREATE INDEX IF NOT EXISTS ix_prospects_parent_merchant_phone ON prospects (parent_merchant_phone)"))
-                # Ensure appointments 48h/24h columns
+                # Ensure appointments 48h/24h, DNI & insurance columns
                 res_apt = conn.execute(text("PRAGMA table_info(appointments)")).fetchall()
                 apt_cols = [r[1] for r in res_apt]
                 if apt_cols:
@@ -66,6 +66,11 @@ def run_auto_migrations(db_engine):
                         conn.execute(text("ALTER TABLE appointments ADD COLUMN reminder_48h_sent_at TIMESTAMP"))
                     if "reminder_24h_sent_at" not in apt_cols:
                         conn.execute(text("ALTER TABLE appointments ADD COLUMN reminder_24h_sent_at TIMESTAMP"))
+                    if "patient_dni" not in apt_cols:
+                        conn.execute(text("ALTER TABLE appointments ADD COLUMN patient_dni VARCHAR"))
+                    if "patient_insurance" not in apt_cols:
+                        conn.execute(text("ALTER TABLE appointments ADD COLUMN patient_insurance VARCHAR"))
+                    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_appointments_patient_dni ON appointments (patient_dni)"))
                     conn.commit()
 
                 # Ensure waitlist_entries expires_at column
@@ -153,6 +158,9 @@ def run_auto_migrations(db_engine):
                     ALTER TABLE prospects ADD COLUMN IF NOT EXISTS notes TEXT;
                     ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminder_48h_sent_at TIMESTAMP;
                     ALTER TABLE appointments ADD COLUMN IF NOT EXISTS reminder_24h_sent_at TIMESTAMP;
+                    ALTER TABLE appointments ADD COLUMN IF NOT EXISTS patient_dni VARCHAR;
+                    ALTER TABLE appointments ADD COLUMN IF NOT EXISTS patient_insurance VARCHAR;
+                    CREATE INDEX IF NOT EXISTS ix_appointments_patient_dni ON appointments (patient_dni);
                     ALTER TABLE waitlist_entries ADD COLUMN IF NOT EXISTS expires_at TIMESTAMP;
                     DROP INDEX IF EXISTS ix_prospects_phone;
                     CREATE INDEX IF NOT EXISTS ix_prospects_phone ON prospects (phone);

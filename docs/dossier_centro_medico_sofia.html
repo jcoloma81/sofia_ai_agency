@@ -425,13 +425,163 @@
     .feature-row {
       display: grid;
       grid-template-columns: 1.06fr 0.94fr;
-      gap: 14px;
+      gap: 13px;
       align-items: stretch;
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 14px 14px;
-      margin-bottom: 14px;
+      border-radius: 11px;
+      padding: 10.5px 12.5px;
+      margin-bottom: 9.5px;
+    }
+
+    /* DNI KEY FLOW CARD (PAGE 2) */
+    .dni-strip {
+      background: linear-gradient(135deg, #F2F6F4 0%, #FAF6F0 100%);
+      border: 1.5px solid var(--forest-border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      margin-top: 9.5px;
+    }
+
+    .dni-strip-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 7.5px;
+      gap: 8px;
+    }
+
+    .dni-flow-grid {
+      display: grid;
+      grid-template-columns: 1fr 16px 1fr 16px 1.24fr;
+      gap: 5px;
+      align-items: stretch;
+    }
+
+    .dni-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--forest);
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .dni-step-box {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7px 8.5px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 4.5px;
+    }
+
+    .dni-step-box.highlight {
+      border: 1.5px solid var(--forest);
+      box-shadow: 0 3px 10px rgba(27, 67, 50, 0.07);
+    }
+
+    .dni-step-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8.6px;
+      font-weight: 700;
+      color: var(--forest);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .dni-chip {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      font-weight: 700;
+      background: var(--forest-bg);
+      color: var(--forest);
+      border: 1px solid var(--forest-border);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .keypad-wrap {
+      display: grid;
+      grid-template-columns: 0.9fr 1.1fr;
+      gap: 5.5px;
+      align-items: stretch;
+    }
+
+    .mini-keypad {
+      background: #F5F4F1;
+      border: 1px solid #D6D3CD;
+      border-radius: 6px;
+      padding: 4px;
+    }
+
+    .mini-keypad-screen {
+      background: #FFFFFF;
+      border: 1px solid var(--forest-border);
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8.5px;
+      font-weight: 700;
+      color: var(--charcoal);
+      text-align: center;
+      padding: 1.5px 2px;
+      margin-bottom: 3px;
+      letter-spacing: 0.4px;
+    }
+
+    .mini-keypad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2px;
+    }
+
+    .kp-key {
+      background: #FFFFFF;
+      border: 1px solid #D6D3CD;
+      border-radius: 3px;
+      font-size: 7.8px;
+      font-weight: 800;
+      color: var(--charcoal);
+      text-align: center;
+      padding: 1.5px 0;
+      line-height: 1.15;
+    }
+
+    .kp-key.ok {
+      background: var(--forest);
+      border-color: var(--forest);
+      color: #FFFFFF;
+    }
+
+    .mini-welcome {
+      background: #1C1917;
+      border-radius: 6px;
+      padding: 5px 6px;
+      color: #FAF9F6;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 8.3px;
+      line-height: 1.25;
+    }
+
+    .mini-welcome strong {
+      color: #FFFFFF;
+    }
+
+    .mini-welcome-btn {
+      background: var(--sand);
+      color: #1C1917;
+      font-size: 7.4px;
+      font-weight: 800;
+      text-align: center;
+      padding: 2.5px 4px;
+      border-radius: 4px;
+      margin-top: 3px;
+      white-space: nowrap;
     }
 
     .feature-info {
@@ -963,29 +1113,33 @@
       <div class="top-meta">Cómo funciona en WhatsApp</div>
     </div>
 
-    <div style="margin-bottom: 12px;">
-      <div class="eyebrow-dark">4 flujos reales en producción</div>
-      <h2>Así trabaja Sofía con sus pacientes y su secretaría</h2>
-      <p style="font-size: 12px;">Todo ocurre en conversaciones naturales de WhatsApp, sin menús robóticos confusos ni aplicaciones externas para el paciente.</p>
+    <div style="margin-bottom: 9px;">
+      <div class="eyebrow-dark">Operación real en producción</div>
+      <h2 style="font-size: 20.5px; margin-bottom: 3px;">Así trabaja Sofía con sus pacientes y su secretaría</h2>
+      <p style="font-size: 11.4px;">Todo ocurre en conversaciones naturales de WhatsApp, identificando a cada paciente mediante su <strong>DNI como ficha única</strong>.</p>
     </div>
 
     <!-- FLUJO 1 -->
     <div class="feature-row">
       <div class="feature-info">
-        <span class="step-badge">1 · Atención 24/7</span>
-        <h3>Respuestas oficiales al instante</h3>
-        <p>
-          Responde en segundos sobre <strong>profesionales, especialidades, horarios, dirección, obras sociales y aranceles</strong>.
-          Si un paciente pregunta una excepción o un dato que no está cargado, Sofía <strong>no adivina</strong>:
-          consulta a secretaría, entrega la respuesta oficial al paciente y memoriza la regla para futuras consultas.
+        <span class="step-badge">1 · Atención 24/7 y Turno con DNI</span>
+        <h3>Respuestas oficiales y reserva con registro único</h3>
+        <p style="font-size: 11px; line-height: 1.36;">
+          Responde en segundos sobre <strong>profesionales, horarios, obras sociales y aranceles</strong>.
+          Al agendar un turno, solicita <strong>nombre y DNI</strong> para crear un único registro por paciente sin duplicados.
+          Si falta un dato oficial, consulta a secretaría antes de responder.
         </p>
       </div>
       <div class="wa-box">
         <div class="wa-top"><span>Centro Médico · Sofía</span><span class="sub">en línea</span></div>
-        <div class="wa-body">
-          <div class="bubble in">Hola! Atienden por OSER y qué días está el Dr. Morales?</div>
+        <div class="wa-body" style="padding: 6.5px 7.5px; gap: 4.5px; font-size: 9.8px;">
+          <div class="bubble in">Hola! Atienden por OSER? Quiero turno con el Dr. Morales.</div>
           <div class="bubble out">
-            ¡Hola! Sí, trabajamos con <strong>OSER</strong>. El <strong>Dr. Morales</strong> atiende martes y jueves de 15:00 a 19:30 hs. ¿Querés que coordinemos un turno?
+            ¡Hola! Sí, trabajamos con <strong>OSER</strong>. Hay lugar el martes <strong>15:30 hs</strong>. Para reservar, pasame tu <strong>nombre y DNI</strong>.
+          </div>
+          <div class="bubble in">Juan Pérez, DNI 28.410.520.</div>
+          <div class="bubble out" style="font-size: 9.4px;">
+            ¡Listo Juan! Turno confirmado (<strong>ficha única DNI 28.410.520</strong>).
           </div>
         </div>
       </div>
@@ -996,15 +1150,15 @@
       <div class="feature-info">
         <span class="step-badge stone">2 · Turnos y Rescate</span>
         <h3>Menos ausentismo y protocolo de imprevistos</h3>
-        <p>
+        <p style="font-size: 11px; line-height: 1.36;">
           Envía recordatorios con <strong>botones táctiles en WhatsApp</strong> para confirmar o cancelar en un toque.
-          Ante una cancelación, Sofía puede <strong>ofrecer el hueco automáticamente</strong> a la lista de espera para evitar horas médicas vacías.
-          Además, si un profesional tiene un imprevisto, con un solo mensaje Sofía avisa a sus pacientes y filtra quién reprograma.
+          Ante una cancelación, Sofía ofrece el hueco automáticamente a la lista de espera.
+          Y si un médico tiene un imprevisto, con un solo mensaje avisa a sus pacientes y filtra quién reprograma.
         </p>
       </div>
       <div class="wa-box">
         <div class="wa-top"><span>Centro Médico · Turnos</span><span class="sub">oficial</span></div>
-        <div class="wa-body">
+        <div class="wa-body" style="padding: 6.5px 7.5px; gap: 4.5px; font-size: 9.8px;">
           <div class="bubble out">
             Hola Laura, te recordamos tu turno mañana <strong>miércoles 10:30 hs</strong> con la Dra. Gómez. ¿Podés asistir?
             <div class="wa-btns">
@@ -1012,7 +1166,7 @@
               <div class="wa-btn">↻ Reprogramar</div>
             </div>
           </div>
-          <div class="bubble in" style="font-size: 9.8px; color: var(--forest); font-weight: 700;">✓ Confirmo asistencia</div>
+          <div class="bubble in" style="font-size: 9.4px; color: var(--forest); font-weight: 700;">✓ Confirmo asistencia</div>
         </div>
       </div>
     </div>
@@ -1022,15 +1176,14 @@
       <div class="feature-info">
         <span class="step-badge bronze">3 · Recetas Digitales</span>
         <h3>Pedidos completos sin 10 idas y vueltas</h3>
-        <p>
+        <p style="font-size: 11px; line-height: 1.36;">
           Guía al paciente paso a paso para reunir <strong>Nombre, DNI/afiliado, Obra Social</strong> (PAMI, OSER, OSECAC, prepagas o particular)
-          y la <strong>medicación solicitada</strong>. Cuando el pedido está completo, avisa a secretaría en un solo bloque prolijo.
-          Al cargarse la receta, secretaría responde <span class="mono-chip">receta lista</span> y Sofía notifica al paciente.
+          y la <strong>medicación solicitada</strong>. Avisa a secretaría en un solo bloque prolijo y, al responder <span class="mono-chip">receta lista</span>, Sofía notifica al paciente.
         </p>
       </div>
       <div class="wa-box">
         <div class="wa-top"><span>Alerta a Secretaría</span><span class="sub">ordenado</span></div>
-        <div class="wa-body">
+        <div class="wa-body" style="padding: 6.5px 7.5px; gap: 4.5px; font-size: 9.8px;">
           <div class="bubble in">
             <div class="sender">
               <svg class="ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>
@@ -1049,22 +1202,97 @@
       <div class="feature-info">
         <span class="step-badge">4 · Secretaría Multi-Consulta</span>
         <h3>Control total y respuestas sin mezclar pacientes</h3>
-        <p>
-          Si llegan varias consultas escaladas al mismo tiempo, secretaría simplemente <strong>desliza sobre la alerta para responder</strong>
+        <p style="font-size: 11px; line-height: 1.36;">
+          Si llegan varias consultas escaladas a la vez, secretaría simplemente <strong>desliza sobre la alerta para responder</strong>
           y Sofía entrega el mensaje al paciente exacto — <strong>nunca adivina ni cruza conversaciones</strong>.
-          Además cuenta con comandos simples como <span class="mono-chip">consultas</span>, <span class="mono-chip">reporte</span> y <span class="mono-chip">pausar sofia</span>.
+          Comandos simples: <span class="mono-chip">consultas</span>, <span class="mono-chip">reporte</span> y <span class="mono-chip">pausar sofia</span>.
         </p>
       </div>
       <div class="wa-box">
         <div class="wa-top"><span>Panel Secretaría · WhatsApp</span><span class="sub">privado</span></div>
-        <div class="wa-body">
+        <div class="wa-body" style="padding: 6.5px 7.5px; gap: 4.5px; font-size: 9.8px;">
           <div class="bubble out" style="max-width: 96%;">
             <div class="wa-quote"><strong>Consulta #18 (María Paz):</strong> ¿Se puede abonar la consulta por transferencia?</div>
             Sí, aceptamos transferencia y efectivo al llegar.
           </div>
-          <div class="bubble in" style="font-size: 9.8px; display: flex; align-items: flex-start; gap: 5px;">
-            <svg class="ico" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#1B4332" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 1px;"><polyline points="20 6 9 17 4 12"/></svg>
+          <div class="bubble in" style="font-size: 9.4px; display: flex; align-items: flex-start; gap: 5px;">
+            <svg class="ico" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#1B4332" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="margin-top: 1px;"><polyline points="20 6 9 17 4 12"/></svg>
             <span>Respuesta enviada a <strong>María Paz</strong> y guardada en la memoria oficial del centro.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BLOQUE FUNDAMENTAL: EL DNI COMO LLAVE ÚNICA DEL PACIENTE -->
+    <div class="dni-strip">
+      <div class="dni-strip-head">
+        <div class="inline-head">
+          <span class="inline-icon-sm forest">
+            <svg class="ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <circle cx="9" cy="10" r="2"/>
+              <path d="M6.5 16c.5-1.6 1.5-2.3 2.5-2.3s2 .7 2.5 2.3"/>
+              <line x1="14" y1="9" x2="18.5" y2="9"/>
+              <line x1="14" y1="13" x2="18.5" y2="13"/>
+            </svg>
+          </span>
+          <div>
+            <div style="font-size: 11.6px; font-weight: 800; color: var(--charcoal); line-height: 1.15;">
+              El DNI como llave única del paciente: todo el historial conectado en un solo registro
+            </div>
+            <div style="font-size: 9.6px; color: var(--muted);">
+              Unifica turnos y recetas en secretaría, evita duplicados y deja al centro listo si suma pantalla de check-in en recepción
+            </div>
+          </div>
+        </div>
+        <span class="dni-chip">PIEZA CLAVE</span>
+      </div>
+
+      <div class="dni-flow-grid">
+        <div class="dni-step-box">
+          <div class="dni-step-tag">1 · Sofía en WhatsApp</div>
+          <div style="font-size: 9.7px; color: var(--charcoal-mid); line-height: 1.3;">
+            Al pedir turno o receta, Sofía asocia al paciente por su <strong>DNI único</strong>:
+          </div>
+          <div style="background: var(--wa-out); border: 1px solid var(--forest-border); border-radius: 6px; padding: 4.5px 6px; font-size: 8.8px; color: var(--charcoal); line-height: 1.28;">
+            <strong>Juan Pérez</strong> · <span class="dni-chip" style="font-size: 8px; padding: 0 3.5px;">DNI 28.410.520</span><br>
+            Mar 15:30 hs · Dr. Morales (OSER)
+          </div>
+        </div>
+
+        <div class="dni-arrow">→</div>
+
+        <div class="dni-step-box">
+          <div class="dni-step-tag">2 · Ficha en Secretaría</div>
+          <div style="font-size: 9.7px; color: var(--charcoal-mid); line-height: 1.3;">
+            Recepción ve <strong>turnos, recetas y cobertura</strong> bajo el mismo DNI, sin nombres repetidos ni confusiones.
+          </div>
+          <div style="background: var(--stone-bg); border: 1px solid var(--stone-border); border-radius: 6px; padding: 4.5px 6px; font-size: 8.7px; color: var(--charcoal); line-height: 1.28;">
+            <strong>✓ Base limpia:</strong> 1 paciente = 1 código único para todo el centro.
+          </div>
+        </div>
+
+        <div class="dni-arrow">→</div>
+
+        <div class="dni-step-box highlight">
+          <div class="dni-step-tag">3 · Check-In en Tótem (Opcional)</div>
+          <div class="keypad-wrap">
+            <div class="mini-keypad">
+              <div class="mini-keypad-screen">28.410.520</div>
+              <div class="mini-keypad-grid">
+                <div class="kp-key">1</div><div class="kp-key">2</div><div class="kp-key">3</div>
+                <div class="kp-key">4</div><div class="kp-key">5</div><div class="kp-key">6</div>
+                <div class="kp-key">7</div><div class="kp-key">8</div><div class="kp-key">9</div>
+                <div class="kp-key">⌫</div><div class="kp-key">0</div><div class="kp-key ok">✓</div>
+              </div>
+            </div>
+            <div class="mini-welcome">
+              <div>
+                <div style="font-size: 7.4px; color: var(--sand); font-weight: 700; text-transform: uppercase;">Reconocido por DNI</div>
+                <div style="margin-top: 2px;">¡Hola <strong>Juan Pérez</strong>!<br>Turno <strong>15:30 hs</strong></div>
+              </div>
+              <div class="mini-welcome-btn">CONFIRMAR ✓</div>
+            </div>
           </div>
         </div>
       </div>

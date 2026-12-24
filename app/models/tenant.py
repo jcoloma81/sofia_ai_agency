@@ -72,6 +72,8 @@ class Appointment(Base):
     tenant_id = Column(Integer, ForeignKey("tenants.id"), index=True, nullable=False)
     patient_name = Column(String, nullable=False)
     patient_phone = Column(String, index=True, nullable=False)
+    patient_dni = Column(String, index=True, nullable=True)        # Normalized digits-only DNI (unique patient key for WhatsApp/Totem)
+    patient_insurance = Column(String, nullable=True)              # e.g. "OSER", "PAMI", "Particular"
     doctor_or_service = Column(String, nullable=False)             # e.g. "Dra. Silvina Gómez - Odontología General"
     appointment_date = Column(DateTime, index=True, nullable=False)
     status = Column(String, default="agendado", index=True)         # "agendado", "recordatorio_48h", "recordatorio_24h", "confirmado", "cancelado", "rellenado_con_exito"

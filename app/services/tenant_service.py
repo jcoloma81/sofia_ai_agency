@@ -305,17 +305,42 @@ class TenantService:
                     learned_faqs_section = "\n\nPREGUNTAS APRENDIDAS DE LA ADMINISTRACIÓN / PROFESIONALES:\n" + "\n".join(lines)
 
         turnos_protocol = ""
-        if "turnos_rellena_huecos" in tenant.modules_enabled or tenant.business_type in ["salud", "medicina", "estetica"]:
-            turnos_protocol = """
-PROTOCOLO CLÍNICO DE AGENDAMIENTO AUTÓNOMO:
+        is_healthcare_tenant = tenant.business_type in ["salud", "medicina", "consultorio", "odontologia"]
+        if "turnos_rellena_huecos" in tenant.modules_enabled or is_healthcare_tenant or tenant.business_type == "estetica":
+            if is_healthcare_tenant:
+                turnos_protocol = """
+PROTOCOLO CLÍNICO DE AGENDAMIENTO AUTÓNOMO (CON FICHA ÚNICA POR DNI Y OBRA SOCIAL):
 - Si el paciente solicita un turno ('quiero turno', 'tenés turno para hoy a las 17', 'necesito turno', 'agendame'):
-  1. Si indica su nombre (o ya lo conocés) y el día/horario que desea (o acepta uno sugerido):
-     Confirmale el turno con calidez rioplatense, indicando fecha, hora y el nombre del profesional.
+  1. Verificá los datos obligatorios para el registro único del paciente:
+     • Nombre y Apellido del paciente (si saca turno para un familiar, ej. su mamá/hijo, pedir el nombre y DNI del paciente real).
+     • DNI (llave única del paciente para secretaría y check-in en recepción).
+     • Obra Social o si atiende de forma Particular.
+     • Día y horario deseado (o aceptación de uno sugerido).
+  2. COBERTURA / OBRA SOCIAL: Si el paciente indica una obra social que NO figura entre las aceptadas en la base de conocimiento (o que tiene arancel particular/copago según la base), avisale con amabilidad ANTES de confirmar el turno y consultale si desea agendar como Particular.
+  3. PACIENTES RECURRENTES: Si en los datos del paciente arriba ya figura su Nombre, DNI y Obra Social habituales y el turno es para esa misma persona, NO se los vuelvas a pedir desde cero: solo confirmalos brevemente al agendar (ej. "¿Mantenemos tu DNI y obra social habituales?").
+  4. Si falta uno o más datos (por ejemplo, falta nombre, DNI, obra social u horario):
+     Pedí SOLO los datos que falten en UN ÚNICO mensaje cálido, breve y natural (nunca repreguntes datos que ya mencionó en la charla).
+     (Excepción amable: si el paciente aclara explícitamente que en este momento no recuerda su DNI, podés agendarlo igual dejando "dni": "" y recordándole traerlo a recepción).
+  5. Cuando ya cuentes con los datos necesarios y el horario definido:
+     Confirmale el turno con calidez rioplatense, indicando fecha, hora, profesional y dejando constancia de su DNI como registro único.
      Y al FINAL de tu respuesta, en una línea separada, agregá EXACTAMENTE:
-     [AGENDAR_TURNO: {"paciente": "Nombre del Paciente", "fecha_hora": "YYYY-MM-DDTHH:MM:00", "servicio": "Profesional o Especialidad"}]
+     [AGENDAR_TURNO: {"paciente": "Nombre y Apellido", "dni": "Solo dígitos o vacío si no lo recuerda", "obra_social": "Obra Social o Particular", "fecha_hora": "YYYY-MM-DDTHH:MM:00", "servicio": "Profesional o Especialidad"}]
+     (Usá la fecha actual de referencia para calcular el ISO YYYY-MM-DDTHH:MM:00).
+- Si el paciente indica que no podrá asistir o pide cancelar su turno:
+  Confirmale que procedés a cancelar su turno para que no se preocupe y agrega al final:
+  [CANCEL_APPOINTMENT_INTENT]
+"""
+            else:
+                turnos_protocol = """
+PROTOCOLO DE AGENDAMIENTO AUTÓNOMO:
+- Si el cliente solicita un turno ('quiero turno', 'tenés turno para hoy a las 17', 'necesito turno', 'agendame'):
+  1. Si indica su nombre (o ya lo conocés) y el día/horario que desea (o acepta uno sugerido):
+     Confirmale el turno con calidez rioplatense, indicando fecha, hora y el nombre del profesional o servicio.
+     Y al FINAL de tu respuesta, en una línea separada, agregá EXACTAMENTE:
+     [AGENDAR_TURNO: {"paciente": "Nombre del Cliente", "fecha_hora": "YYYY-MM-DDTHH:MM:00", "servicio": "Profesional o Servicio"}]
      (Usá la fecha actual de referencia para calcular el ISO YYYY-MM-DDTHH:MM:00).
   2. Si no indicó su nombre o el horario exacto, pedíselo amablemente para poder agendarlo.
-- Si el paciente indica que no podrá asistir o pide cancelar su turno:
+- Si el cliente indica que no podrá asistir o pide cancelar su turno:
   Confirmale que procedés a cancelar su turno para que no se preocupe y agrega al final:
   [CANCEL_APPOINTMENT_INTENT]
 """

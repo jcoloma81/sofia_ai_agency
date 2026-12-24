@@ -851,6 +851,8 @@ class TenantDispatcher:
                 tenant_id=tenant.id,
                 patient_name="Paciente Demo",
                 patient_phone=clean_phone,
+                patient_dni="28410520",
+                patient_insurance="OSER",
                 doctor_or_service="Dra. Laura Gómez (Cardiología)",
                 appointment_date=apt_utc,
                 status="recordatorio_24h",
@@ -891,14 +893,15 @@ class TenantDispatcher:
             await whatsapp.send_whatsapp_message(to_phone=clean_phone, text=prompt_msg)
             return True, prompt_msg
 
-        # 5. Option 3: 24/7 FAQ & Safety Guardrails Demo
+        # 5. Option 3: 24/7 FAQ, Autonomous Booking (DNI + Obra Social) & Safety Guardrails Demo
         if btn_id == "demo_menu_consulta" or msg_lower in {"3", "hacer consulta", "3. hacer consulta"}:
             prompt_msg = (
-                "💬 *Prueba de Atención 24/7 y Límites de Seguridad*\n\n"
-                "Preguntame lo que quieras como si fueras un paciente de *Centro Médico Demo*. Dos buenas pruebas:\n\n"
+                "💬 *Prueba de Atención 24/7, Turno con DNI y Límites de Seguridad*\n\n"
+                "Escribime lo que quieras como si fueras un paciente de *Centro Médico Demo*. Tres buenas pruebas:\n\n"
                 "• *Dato oficial:* _\"¿Atienden OSER y qué días está el Dr. Morales?\"_\n"
-                "• *Pregunta fuera de base (para ver cómo Sofía NO inventa):* _\"¿Hacen electrocardiogramas a domicilio?\"_\n\n"
-                "Mandame tu pregunta ahora _(o escribí *menu* cuando quieras volver)_:"
+                "• *Sacar turno nuevo (con DNI y Obra Social):* _\"Quiero turno con el Dr. Morales mañana a las 16 hs\"_\n"
+                "• *Pregunta fuera de base (Sofía NO inventa):* _\"¿Hacen electrocardiogramas a domicilio?\"_\n\n"
+                "Mandame tu mensaje ahora _(o escribí *menu* cuando quieras volver)_:"
             )
             await whatsapp.send_whatsapp_message(to_phone=clean_phone, text=prompt_msg)
             return True, prompt_msg
@@ -927,8 +930,9 @@ class TenantDispatcher:
                 if confirmed and tenant_service.is_self_guided_demo(tenant):
                     mirror = (
                         "👁️ *[VISTA SECRETARÍA — Así lo vería tu recepcionista]*\n\n"
-                        "✅ Turno de mañana 10:30 hs *(Dra. Laura Gómez)* marcado automáticamente como *CONFIRMADO* en la agenda. "
+                        "✅ Turno de mañana 10:30 hs *(Dra. Laura Gómez)* — *Paciente Demo · DNI 28.410.520 · OSER* — marcado automáticamente como *CONFIRMADO* en la agenda. "
                         "Secretaría no tuvo que llamar ni escribir un solo mensaje.\n\n"
+                        "💡 _También podés escribir \"Quiero turno con el Dr. Morales\" para probar cómo Sofía pide Nombre, DNI y Obra Social al agendar._\n\n"
                         "¿Qué más querés probar?"
                     )
                     await whatsapp.send_whatsapp_interactive_buttons(
@@ -961,7 +965,7 @@ class TenantDispatcher:
                     await tenant_service.send_branded_notification(tenant, clean_phone, patient_msg)
                     mirror = (
                         "👁️ *[VISTA SECRETARÍA — Rescate Automático de Huecos]*\n\n"
-                        "🔄 El paciente canceló su turno de mañana 10:30 hs *(Dra. Laura Gómez)*.\n"
+                        "🔄 *Paciente Demo (DNI 28.410.520 · OSER)* canceló su turno de mañana 10:30 hs *(Dra. Laura Gómez)*.\n"
                         "📲 Sofía detectó el hueco libre y *envió automáticamente una oferta por WhatsApp* a *Laura Benítez* "
                         "(primera en lista de espera) para cubrir la hora médica vacía.\n\n"
                         "¿Qué más querés probar?"
@@ -1363,6 +1367,9 @@ class TenantDispatcher:
         system_prompt = tenant_service.build_tenant_system_prompt(tenant)
 
         # Context Awareness: Check if sender has an upcoming appointment in this clinic/business (never in the past)
+        from app.models.tenant import PrescriptionRequest
+        from app.services.appointment_service import normalize_dni, format_dni_display
+
         time_threshold = utc_now() - timedelta(hours=2)
         active_apt = db.query(Appointment).filter(
             Appointment.tenant_id == tenant.id,
@@ -1371,11 +1378,42 @@ class TenantDispatcher:
             Appointment.appointment_date >= time_threshold
         ).order_by(Appointment.appointment_date.asc()).first()
 
+        # Retrieve last known DNI & insurance for returning patient convenience (from appointments or prescriptions)
+        known_patient_name = None
+        known_patient_dni = None
+        known_patient_insurance = None
+        past_apt_with_data = db.query(Appointment).filter(
+            Appointment.tenant_id == tenant.id,
+            Appointment.patient_phone == clean_phone
+        ).order_by(Appointment.created_at.desc()).first()
+        if past_apt_with_data:
+            known_patient_name = past_apt_with_data.patient_name
+            known_patient_dni = normalize_dni(getattr(past_apt_with_data, "patient_dni", None))
+            known_patient_insurance = (getattr(past_apt_with_data, "patient_insurance", None) or "").strip() or None
+
+        if not known_patient_dni or not known_patient_insurance:
+            last_rx = db.query(PrescriptionRequest).filter(
+                PrescriptionRequest.tenant_id == tenant.id,
+                PrescriptionRequest.patient_phone == clean_phone
+            ).order_by(PrescriptionRequest.created_at.desc()).first()
+            if last_rx:
+                if not known_patient_name:
+                    known_patient_name = last_rx.patient_name
+                if not known_patient_dni:
+                    known_patient_dni = normalize_dni(last_rx.affiliate_number)
+                if not known_patient_insurance and last_rx.insurance:
+                    known_patient_insurance = last_rx.insurance.strip()
+
+        known_dni_line = f"- DNI registrado: {format_dni_display(known_patient_dni)}\n" if known_patient_dni else ""
+        known_ins_line = f"- Obra social habitual: {known_patient_insurance}\n" if known_patient_insurance else ""
+
         if active_apt:
             date_fmt = format_appointment_datetime(active_apt.appointment_date, include_day_name=True)
             system_prompt += (
                 f"\n\nDATOS DEL PACIENTE QUE TE ESTÁ ESCRIBIENDO:\n"
                 f"- Nombre: {active_apt.patient_name}\n"
+                f"{known_dni_line}"
+                f"{known_ins_line}"
                 f"- Turno agendado: {date_fmt} con {active_apt.doctor_or_service}\n"
                 f"- Estado actual: {active_apt.status}\n\n"
                 f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
@@ -1400,6 +1438,8 @@ class TenantDispatcher:
                 system_prompt += (
                     f"\n\nDATOS DEL PACIENTE QUE TE ESTÁ ESCRIBIENDO:\n"
                     f"- Nombre: {reallocated_apt.patient_name}\n"
+                    f"{known_dni_line}"
+                    f"{known_ins_line}"
                     f"- Turno anterior: {r_date_fmt} con {reallocated_apt.doctor_or_service}\n"
                     f"- Estado: TURNO REASIGNADO POR CORTE DE LAS 18:00 HS.\n\n"
                     f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
@@ -1420,6 +1460,8 @@ class TenantDispatcher:
                     system_prompt += (
                         f"\n\nDATOS DEL PACIENTE HISTÓRICO QUE TE ESTÁ ESCRIBIENDO:\n"
                         f"- Nombre del paciente: {past_patient.customer_name}\n"
+                        f"{known_dni_line}"
+                        f"{known_ins_line}"
                         f"- Profesional o tratamiento habitual: {past_patient.service_or_product or 'Consulta Médica General'}\n"
                         f"- Notas de su ficha histórica: {past_patient.response_notes or 'Paciente de la clínica'}\n\n"
                         f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
@@ -1438,11 +1480,21 @@ class TenantDispatcher:
                         system_prompt += (
                             f"\n\nDATOS DEL PACIENTE HISTÓRICO QUE TE ESTÁ ESCRIBIENDO:\n"
                             f"- Nombre del paciente: {past_apt.patient_name}\n"
+                            f"{known_dni_line}"
+                            f"{known_ins_line}"
                             f"- Profesional habitual: {past_apt.doctor_or_service or 'Consulta Médica General'}\n"
                             f"- Última atención registrada: {last_dt}\n\n"
                             f"PAUTAS ESPECÍFICAS DE RESPUESTA:\n"
                             f"1. Reconocé a {past_apt.patient_name} saludándolo cordialmente por su nombre.\n"
                             f"2. Mostrá cercanía: reconocé que es un paciente habitual que ya se atendió en la clínica{prof_info}. Si pide turno o consulta, ofrecé agendarlo{prof_info} o preguntale en qué podés ayudarlo hoy.\n"
+                        )
+                    elif known_patient_name and (known_patient_dni or known_patient_insurance):
+                        system_prompt += (
+                            f"\n\nDATOS REGISTRADOS PREVIAMENTE DE ESTE PACIENTE:\n"
+                            f"- Nombre: {known_patient_name}\n"
+                            f"{known_dni_line}"
+                            f"{known_ins_line}"
+                            f"(Si el turno es para esta misma persona, podés confirmar brevemente sus datos sin volver a pedírselos desde cero; si saca turno para un familiar, pedí nombre y DNI del familiar).\n"
                         )
 
         # Load recent multi-turn conversation memory from TenantSession (enables multi-step prescription/booking flows)
@@ -1501,6 +1553,9 @@ class TenantDispatcher:
         if not ai_reply:
             ai_reply = f"Hola, te comunicaste con {tenant.name}. En breve un asesor te responderá."
 
+        is_public_demo = tenant_service.is_self_guided_demo(tenant)
+        demo_mirror_cards = []
+
         # Handle autonomous appointment booking
         if "[AGENDAR_TURNO:" in ai_reply:
             booking_match = re.search(r'\[AGENDAR_TURNO:\s*(\{.*?\})\]', ai_reply, re.DOTALL)
@@ -1509,7 +1564,30 @@ class TenantDispatcher:
                     booking_data = json.loads(booking_match.group(1))
                     ai_reply = re.sub(r'\[AGENDAR_TURNO:\s*\{.*?\}\]', '', ai_reply).strip()
 
-                    p_name = booking_data.get("paciente") or f"Paciente (+{clean_phone})"
+                    p_name = str(booking_data.get("paciente") or f"Paciente (+{clean_phone})").strip()
+                    p_dni = normalize_dni(booking_data.get("dni") or booking_data.get("dni_o_afiliado"))
+                    p_insurance = str(booking_data.get("obra_social") or booking_data.get("cobertura") or "").strip() or None
+
+                    # Reuse returning patient's DNI/insurance ONLY when booking for the same person
+                    if not p_dni or not p_insurance:
+                        prev_same_apts = db.query(Appointment).filter(
+                            Appointment.tenant_id == tenant.id,
+                            Appointment.patient_phone == clean_phone
+                        ).order_by(Appointment.id.desc()).limit(20).all()
+                        for prev_a in prev_same_apts:
+                            if (prev_a.patient_name or "").strip().lower() == p_name.lower():
+                                if not p_dni and getattr(prev_a, "patient_dni", None):
+                                    p_dni = normalize_dni(prev_a.patient_dni)
+                                if not p_insurance and getattr(prev_a, "patient_insurance", None):
+                                    p_insurance = prev_a.patient_insurance.strip()
+                                if p_dni and p_insurance:
+                                    break
+                    if (not p_dni or not p_insurance) and known_patient_name and p_name.lower() == known_patient_name.strip().lower():
+                        if not p_dni and known_patient_dni:
+                            p_dni = known_patient_dni
+                        if not p_insurance and known_patient_insurance:
+                            p_insurance = known_patient_insurance
+
                     doc_service = booking_data.get("servicio") or tenant.owner_name or "Consulta Médica"
                     dt_str = booking_data.get("fecha_hora")
 
@@ -1532,28 +1610,63 @@ class TenantDispatcher:
                         patient_phone=clean_phone,
                         doctor_or_service=doc_service,
                         appointment_date=apt_dt,
-                        notes="Agendado autónomamente por WhatsApp"
+                        notes="Agendado autónomamente por WhatsApp",
+                        patient_dni=p_dni,
+                        patient_insurance=p_insurance
                     )
-                    logger.info(f"📅 Nuevo turno #{new_apt.id} agendado autónomamente para '{p_name}' ({apt_dt})")
+                    dni_disp = format_dni_display(new_apt.patient_dni)
+                    ins_disp = new_apt.patient_insurance or ""
+                    logger.info(
+                        f"📅 Nuevo turno #{new_apt.id} agendado autónomamente para '{p_name}' "
+                        f"(DNI={new_apt.patient_dni or '-'}, OS={ins_disp or '-'}, fecha={apt_dt})"
+                    )
 
-                    # Send executive alert to Doctor / Owner
-                    if tenant.owner_phone:
-                        doc_date_str = format_appointment_datetime(new_apt.appointment_date)
+                    doc_date_str = format_appointment_datetime(new_apt.appointment_date)
+                    if is_public_demo:
+                        demo_mirror_cards.append({
+                            "body": (
+                                f"👁️ *[VISTA SECRETARÍA — Nuevo Turno Registrado]*\n\n"
+                                f"📅 *Turno #{new_apt.id} (Autónomo)*\n"
+                                f"• *Paciente:* {new_apt.patient_name}\n"
+                                f"• *DNI (Ficha única):* {dni_disp or 'A confirmar en recepción'}\n"
+                                f"• *Obra Social:* {ins_disp or 'A confirmar'}\n"
+                                f"• *Profesional:* {new_apt.doctor_or_service}\n"
+                                f"• *Fecha:* {doc_date_str}\n\n"
+                                f"👉 El DNI queda como llave única en la agenda de secretaría (listo para recordatorios 24h y check-in en recepción).\n\n"
+                                f"¿Qué más querés probar?"
+                            ),
+                            "buttons": [
+                                {"id": "demo_menu_receta", "title": "2. Pedir Receta"},
+                                {"id": "demo_menu_consulta", "title": "3. Hacer Consulta"},
+                                {"id": "demo_menu_inicio", "title": "Menú Principal"}
+                            ]
+                        })
+                    elif tenant.owner_phone:
+                        dni_alert_line = f"🆔 DNI: *{dni_disp}*\n" if dni_disp else "🆔 DNI: _A confirmar en recepción_\n"
+                        ins_alert_line = f"🏥 Cobertura: *{ins_disp}*\n" if ins_disp else ""
                         owner_alert = (
                             f"📅 *NUEVO TURNO AGENDADO (Autónomo)*\n\n"
                             f"👤 Paciente: *{new_apt.patient_name}*\n"
+                            f"{dni_alert_line}"
+                            f"{ins_alert_line}"
                             f"📱 Celular: +{clean_phone}\n"
                             f"👨‍⚕️ Profesional: *{new_apt.doctor_or_service}*\n"
                             f"📅 Fecha: *{doc_date_str}*\n\n"
                             f"✨ Agendado 100% de forma autónoma por WhatsApp."
                         )
+                        summary_extra = []
+                        if dni_disp:
+                            summary_extra.append(f"DNI {dni_disp}")
+                        if ins_disp:
+                            summary_extra.append(ins_disp)
+                        extra_str = f" · {' · '.join(summary_extra)}" if summary_extra else ""
                         await whatsapp.send_owner_or_admin_alert(
                             to_phone=tenant.owner_phone,
                             fallback_text=owner_alert,
                             business_name=tenant.name,
                             event_type="Nuevo Turno Agendado (Autónomo)",
                             client_title=f"{new_apt.patient_name} (+{clean_phone})",
-                            details_summary=f"Turno: {doc_date_str} ({new_apt.doctor_or_service})"
+                            details_summary=f"Turno: {doc_date_str} ({new_apt.doctor_or_service}){extra_str}"
                         )
                 except Exception as b_err:
                     logger.error(f"Error parsing [AGENDAR_TURNO]: {b_err}")
@@ -1563,9 +1676,6 @@ class TenantDispatcher:
             ai_reply = ai_reply.replace("[CANCEL_APPOINTMENT_INTENT]", "").strip()
             logger.info(f"🛑 Intent cancellation detected in chat for patient '{active_apt.patient_name}' (Turno #{active_apt.id}). Executing cancel_and_fill_gap...")
             await appointment_service.cancel_and_fill_gap(db, active_apt.id, reason=f"Cancelación informada por chat: '{msg_clean}'")
-
-        is_public_demo = tenant_service.is_self_guided_demo(tenant)
-        demo_mirror_cards = []
 
         # Handle Prescription Request: [PEDIR_RECETA: {...}]
         if "[PEDIR_RECETA:" in ai_reply:

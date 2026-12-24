@@ -572,44 +572,194 @@
       color: #1C1917;
     }
 
+    /* DNI KEY FLOW STRIP (VISUAL EXPLAINER) */
+    .dni-strip {
+      background: linear-gradient(135deg, #F2F6F4 0%, #FAF6F0 100%);
+      border: 1.5px solid var(--forest-border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .dni-strip-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      gap: 8px;
+    }
+
+    .dni-flow-grid {
+      display: grid;
+      grid-template-columns: 1fr 16px 1.28fr 16px 1fr;
+      gap: 5px;
+      align-items: stretch;
+    }
+
+    .dni-arrow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--forest);
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .dni-step-box {
+      background: #FFFFFF;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 7.5px 8.5px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 5px;
+    }
+
+    .dni-step-box.highlight {
+      border: 1.5px solid var(--forest);
+      box-shadow: 0 3px 10px rgba(27, 67, 50, 0.07);
+    }
+
+    .dni-step-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 8.6px;
+      font-weight: 700;
+      color: var(--forest);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+
+    .dni-chip {
+      display: inline-block;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9.2px;
+      font-weight: 700;
+      background: var(--forest-bg);
+      color: var(--forest);
+      border: 1px solid var(--forest-border);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .keypad-wrap {
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 6px;
+      align-items: stretch;
+    }
+
+    .mini-keypad {
+      background: #F5F4F1;
+      border: 1px solid #D6D3CD;
+      border-radius: 6px;
+      padding: 4.5px;
+    }
+
+    .mini-keypad-screen {
+      background: #FFFFFF;
+      border: 1px solid var(--forest-border);
+      border-radius: 4px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 9px;
+      font-weight: 700;
+      color: var(--charcoal);
+      text-align: center;
+      padding: 2px 3px;
+      margin-bottom: 3.5px;
+      letter-spacing: 0.5px;
+    }
+
+    .mini-keypad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 2.5px;
+    }
+
+    .kp-key {
+      background: #FFFFFF;
+      border: 1px solid #D6D3CD;
+      border-radius: 3px;
+      font-size: 8.2px;
+      font-weight: 800;
+      color: var(--charcoal);
+      text-align: center;
+      padding: 2px 0;
+      line-height: 1.15;
+    }
+
+    .kp-key.ok {
+      background: var(--forest);
+      border-color: var(--forest);
+      color: #FFFFFF;
+    }
+
+    .mini-welcome {
+      background: #1C1917;
+      border-radius: 6px;
+      padding: 5.5px 6.5px;
+      color: #FAF9F6;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 8.6px;
+      line-height: 1.28;
+    }
+
+    .mini-welcome strong {
+      color: #FFFFFF;
+    }
+
+    .mini-welcome-btn {
+      background: var(--sand);
+      color: #1C1917;
+      font-size: 7.6px;
+      font-weight: 800;
+      text-align: center;
+      padding: 3px 4px;
+      border-radius: 4px;
+      margin-top: 4px;
+      white-space: nowrap;
+    }
+
     /* FAQ & TIMELINE */
     .faq-card {
       background: var(--surface);
       border: 1px solid var(--line);
-      border-radius: 10px;
-      padding: 11px 12px;
+      border-radius: 9px;
+      padding: 8.5px 10.5px;
     }
 
     .faq-q {
-      font-size: 11.8px;
+      font-size: 11px;
       font-weight: 800;
       color: var(--charcoal);
-      margin-bottom: 4px;
-      line-height: 1.28;
+      margin-bottom: 2.5px;
+      line-height: 1.24;
     }
 
     .faq-a {
-      font-size: 10.9px;
+      font-size: 10.1px;
       color: var(--muted);
-      line-height: 1.38;
+      line-height: 1.32;
     }
 
     .steps-bar {
       background: linear-gradient(90deg, #FAFAF8 0%, #F2F6F4 100%);
       border: 1px solid var(--forest-border);
-      border-radius: 11px;
-      padding: 12px 13px;
+      border-radius: 10px;
+      padding: 9.5px 11px;
     }
 
     .step-item {
       background: #FFFFFF;
       border: 1px solid var(--line);
-      border-radius: 9px;
-      padding: 9px 10px;
+      border-radius: 8px;
+      padding: 7.5px 9px;
     }
 
     .step-num {
-      font-size: 9.6px;
+      font-size: 9.2px;
       font-weight: 800;
       color: var(--forest);
       text-transform: uppercase;
@@ -922,12 +1072,12 @@
         <div class="flow-step">
           <div class="flow-num">Paso 2 · El paciente habla normal</div>
           <h4>Sin botones ni WhatsApp</h4>
-          <p>El adulto mayor dice con tranquilidad su nombre, su teléfono de contacto y qué turno o receta necesita (y el sistema además registra el número entrante si viene visible como respaldo).</p>
+          <p>El adulto mayor dice con tranquilidad su <strong>nombre, DNI</strong>, obra social (o particular) y qué turno o receta necesita (el sistema además registra el número entrante como respaldo).</p>
         </div>
         <div class="flow-step">
           <div class="flow-num">Paso 3 · IA transcribe y ordena</div>
           <h4>Tarjeta lista en recepción</h4>
-          <p>En 3 segundos la IA transcribe la llamada y envía una ficha limpia a secretaría (<strong>Paciente, Teléfono y Motivo</strong>) para confirmar el turno en orden y sin estrés.</p>
+          <p>En 3 segundos la IA transcribe la llamada y envía una ficha limpia a secretaría (<strong>Paciente, DNI, Teléfono y Motivo</strong>) lista para agendar y vincular con la tablet.</p>
         </div>
       </div>
 
@@ -938,7 +1088,7 @@
             Así recibe secretaría cada llamado atendido automáticamente:
           </div>
           <strong>Llamada #14 · Teléfono:</strong> (0343) 422-XXXX · <em>10:14 hs</em><br>
-          <strong>Paciente:</strong> Marta Rodríguez · <strong>Motivo:</strong> Solicita turno con Clínica Médica para control de presión esta semana por la mañana.
+          <strong>Paciente:</strong> Marta Rodríguez · <strong>DNI:</strong> 14.320.890 (PAMI) · <strong>Motivo:</strong> Solicita turno con Clínica Médica para control de presión esta semana por la mañana.
         </div>
         <div style="background: var(--bronze-bg); border: 1px solid var(--bronze-border); border-radius: 7px; padding: 7px 9px; font-size: 10.3px; color: var(--charcoal-mid); line-height: 1.35;">
           <strong style="color: var(--bronze);">Resultado inmediato:</strong> fin de los reclamos por falta de atención. Secretaría devuelve 10 llamados ordenados en minutos, sabiendo exactamente qué necesita cada paciente.
@@ -957,7 +1107,7 @@
               Mientras el teléfono fijo atiende a quienes prefieren llamar, <strong>Sofía descongestiona el 100% de las consultas por WhatsApp</strong> (texto y notas de voz) las 24 horas sobre la API oficial de Meta.
             </p>
             <ul class="clean-list" style="gap: 5px;">
-              <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Turnos e información oficial 24/7:</strong> horarios, especialidades, coberturas médicas y dirección sin saturar recepción.</span></li>
+              <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Turnos con ficha única por DNI:</strong> solicita nombre y DNI al reservar, evita fichas duplicadas y deja al paciente listo para anunciarse en la tablet.</span></li>
               <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Pedidos de recetas ordenados:</strong> reúne nombre, DNI/afiliado, cobertura y medicación antes de avisar a secretaría.</span></li>
               <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Cero improvisación:</strong> si una consulta excede lo cargado, Sofía jamás inventa — la deriva con ficha ordenada a recepción.</span></li>
               <li style="font-size: 11px;"><span class="mark-ok">✓</span><span><strong>Conector Centinela opcional:</strong> si el centro usa planilla Excel en PC, sincroniza en silencio sin cambiar su rutina.</span></li>
@@ -974,18 +1124,18 @@
             <span class="sub">WhatsApp Oficial 24/7</span>
           </div>
           <div class="wa-body">
-            <div class="bubble in">Hola! Quiero sacar turno para mi mamá y saber si atienden su obra social.</div>
+            <div class="bubble in">Hola! Quiero sacar turno con Clínica Médica y saber si atienden mi obra social.</div>
             <div class="bubble out">
               <div class="sender">Sofía · Atención 24/7</div>
-              ¡Hola! Sí, trabajamos con su cobertura. Tenemos horarios disponibles mañana a las <strong>9:30 hs</strong> o jueves <strong>16:00 hs</strong>. ¿Cuál le queda más cómodo?
+              ¡Hola! Sí, trabajamos con su cobertura. Hay lugar mañana <strong>9:30 hs</strong> o jueves <strong>16:00 hs</strong>. Para reservar, pasame tu <strong>nombre y DNI</strong>.
             </div>
-            <div class="bubble in">Mañana 9:30 hs perfecto. También necesita renovar Losartán 50mg.</div>
+            <div class="bubble in">Mañana 9:30 hs perfecto. Soy Juan Pérez, DNI 28.410.520. También necesito renovar Losartán 50mg.</div>
             <div class="bubble out">
-              <div class="sender">Sofía · Confirmado</div>
-              ¡Listo! Turno reservado para mañana <strong>9:30 hs</strong> y pedido de receta enviado en forma ordenada a secretaría.
+              <div class="sender">Sofía · Registro Único por DNI</div>
+              ¡Listo Juan! Turno confirmado mañana <strong>9:30 hs</strong> (<strong>DNI 28.410.520</strong>) y receta enviada a secretaría. Al llegar, solo ingresás tu DNI en la tablet.
             </div>
-            <div class="bubble in" style="background: #F5F4F1; border-left: 3px solid var(--forest); font-size: 9.7px;">
-              <strong>Vista Secretaría:</strong> Turno agendado + tarjeta de receta registrada sin interrumpir el mostrador.
+            <div class="bubble in" style="background: #F5F4F1; border-left: 3px solid var(--forest); font-size: 9.6px;">
+              <strong>Vista Secretaría:</strong> Ficha única <strong>DNI 28.410.520</strong> · Turno 09:30 + receta registrados y listos para check-in.
             </div>
           </div>
         </div>
@@ -1023,99 +1173,177 @@
       <div class="top-meta">Tablet Recepción · Celular del Médico · Smart TV</div>
     </div>
 
-    <div style="margin-bottom: 10px;">
+    <div style="margin-bottom: 8px;">
       <div class="eyebrow-dark">Pilar 3 · Experiencia moderna dentro del centro</div>
-      <h2>Del mostrador al televisor en menos de 1 segundo, sin salir del consultorio</h2>
-      <p style="font-size: 11.4px; margin-top: 2px;">
-        Tres pantallas sincronizadas en tiempo real sobre el mismo sistema de Sofía. Sin software complejo que instalar ni licencias extra por pantalla.
+      <h2 style="font-size: 19.5px; margin-bottom: 3px;">Del mostrador al televisor en menos de 1 segundo, sin salir del consultorio</h2>
+      <p style="font-size: 11px;">
+        Tres pantallas sincronizadas en tiempo real sobre la misma base de Sofía, conectadas mediante el <strong>DNI como llave única de cada paciente</strong>.
       </p>
     </div>
 
     <!-- 3 DISPOSITIVOS EN VIVO -->
-    <div class="grid-3" style="margin-bottom: 13px;">
+    <div class="grid-3" style="margin-bottom: 10px;">
       <!-- 1. TABLET -->
-      <div class="device-card">
+      <div class="device-card" style="padding: 9.5px 10px; gap: 6px;">
         <div>
           <span class="step-badge">1 · Recepción (Incluida)</span>
-          <h3>Tablet Táctil de Llegada</h3>
-          <p style="font-size: 10.7px; line-height: 1.38; margin-bottom: 8px;">
-            Provista por SOF-IA con soporte de mostrador. Botones grandes pensados para todas las edades: el paciente anuncia su llegada con un toque.
+          <h3 style="font-size: 12.6px;">Tablet Táctil de Llegada</h3>
+          <p style="font-size: 10.2px; line-height: 1.34; margin-bottom: 6px;">
+            Botones grandes pensados para todas las edades: el paciente toca su opción e ingresa solo su DNI.
           </p>
-          <div class="mock-screen light">
+          <div class="mock-screen light" style="padding: 7.5px 8px;">
             <div class="mock-top"><span>Centro Médico</span><span>Check-in</span></div>
-            <div style="font-size: 10px; font-weight: 800; text-align: center; margin-bottom: 4px;">¡Bienvenido! Toque una opción:</div>
-            <div class="mock-btn">TENGO TURNO CON MÉDICO</div>
+            <div style="font-size: 9.5px; font-weight: 800; text-align: center; margin-bottom: 3px;">¡Bienvenido! Toque una opción:</div>
+            <div class="mock-btn" style="padding: 4.5px 5px; font-size: 9px;">TENGO TURNO CON MÉDICO</div>
             <div class="mock-row"><span>Retirar Receta / Orden</span><span>→</span></div>
             <div class="mock-row"><span>Consulta en Secretaría</span><span>→</span></div>
           </div>
         </div>
-        <div style="font-size: 10.1px; color: var(--forest); font-weight: 700;">
-          ✓ Si reservó por Sofía, lo reconoce por DNI
+        <div style="font-size: 9.8px; color: var(--forest); font-weight: 700;">
+          ✓ Teclado numérico gigante por DNI
         </div>
       </div>
 
       <!-- 2. CELULAR MÉDICO -->
-      <div class="device-card bronze">
+      <div class="device-card bronze" style="padding: 9.5px 10px; gap: 6px;">
         <div>
           <span class="step-badge bronze">2 · Dentro del Box</span>
-          <h3>Llamador en el Celular</h3>
-          <p style="font-size: 10.7px; line-height: 1.38; margin-bottom: 8px;">
-            El médico abre un acceso directo seguro en su celular (sin instalar apps), ve quién aguarda afuera y llama al siguiente sin salir del consultorio.
+          <h3 style="font-size: 12.6px;">Llamador en el Celular</h3>
+          <p style="font-size: 10.2px; line-height: 1.34; margin-bottom: 6px;">
+            Acceso seguro en el celular del médico (sin apps): ve quién ya se anunció afuera y llama con 1 toque.
           </p>
-          <div class="mock-screen">
-            <div class="mock-top"><span>Consultorio 1</span><span>En espera: 3</span></div>
-            <div class="mock-row"><span><strong>1.</strong> Juan Pérez</span><span>09:30</span></div>
+          <div class="mock-screen" style="padding: 7.5px 8px;">
+            <div class="mock-top"><span>Consultorio 1</span><span>En espera: 2</span></div>
+            <div class="mock-row"><span><strong>1.</strong> Juan Pérez <span style="color:#DFC092;">· Llegó</span></span><span>09:30</span></div>
             <div class="mock-row"><span><strong>2.</strong> Marta Gómez</span><span>09:45</span></div>
-            <div class="mock-btn sand">LLAMAR A JUAN PÉREZ →</div>
-            <div style="font-size: 8.6px; text-align: center; color: #A8A29E; margin-top: 4px;">Repetir llamado · Marcar atendido</div>
+            <div class="mock-btn sand" style="padding: 4.5px 5px; font-size: 9px;">LLAMAR A JUAN PÉREZ →</div>
+            <div style="font-size: 8.3px; text-align: center; color: #A8A29E; margin-top: 3px;">Repetir llamado · Marcar atendido</div>
           </div>
         </div>
-        <div style="font-size: 10.1px; color: var(--bronze); font-weight: 700;">
+        <div style="font-size: 9.8px; color: var(--bronze); font-weight: 700;">
           ✓ 1 toque desde el celular o PC del box
         </div>
       </div>
 
       <!-- 3. TELEVISOR -->
-      <div class="device-card charcoal">
+      <div class="device-card charcoal" style="padding: 9.5px 10px; gap: 6px;">
         <div>
           <span class="step-badge stone">3 · Sala de Espera</span>
-          <h3>Pantalla en el Televisor</h3>
-          <p style="font-size: 10.7px; line-height: 1.38; margin-bottom: 8px;">
-            Apenas el médico toca su celular, el Smart TV de sala de espera emite un tono claro (<em>"ding-dong"</em> + voz opcional) y muestra el turno en letras gigantes.
+          <h3 style="font-size: 12.6px;">Pantalla en el Televisor</h3>
+          <p style="font-size: 10.2px; line-height: 1.34; margin-bottom: 6px;">
+            Al instante el TV de sala de espera emite un aviso sonoro (<em>ding-dong</em> + voz opcional) en letras gigantes.
           </p>
-          <div class="mock-screen">
+          <div class="mock-screen" style="padding: 7.5px 8px;">
             <div class="mock-top"><span>Turno Llamado</span><span>09:32 hs</span></div>
-            <div style="background: #1B4332; border-radius: 6px; padding: 7px 6px; text-align: center; margin-bottom: 5px;">
-              <div style="font-size: 12px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.2px;">JUAN PÉREZ</div>
-              <div style="font-size: 9.5px; font-weight: 700; color: #DFC092; margin-top: 1px;">CONSULTORIO 1</div>
+            <div style="background: #1B4332; border-radius: 6px; padding: 6px 5px; text-align: center; margin-bottom: 4px;">
+              <div style="font-size: 11.5px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.2px;">JUAN PÉREZ</div>
+              <div style="font-size: 9.2px; font-weight: 700; color: #DFC092; margin-top: 1px;">CONSULTORIO 1</div>
             </div>
-            <div style="font-size: 8.5px; color: #D6D3CD; display: flex; justify-content: space-between;">
+            <div style="font-size: 8.3px; color: #D6D3CD; display: flex; justify-content: space-between;">
               <span>Anterior: Ana Ruiz</span><span>Box 1</span>
             </div>
           </div>
         </div>
-        <div style="font-size: 10.1px; color: var(--charcoal); font-weight: 700;">
+        <div style="font-size: 9.8px; color: var(--charcoal); font-weight: 700;">
           ✓ Cartel gigante + ding-dong (voz opcional)
         </div>
       </div>
     </div>
 
+    <!-- PIEZA CLAVE VISUAL: EL DNI COMO LLAVE ÚNICA DEL PACIENTE -->
+    <div class="dni-strip">
+      <div class="dni-strip-head">
+        <div class="inline-head">
+          <span class="inline-icon-sm forest">
+            <svg class="ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="4" width="18" height="16" rx="2"/>
+              <circle cx="9" cy="10" r="2"/>
+              <path d="M6.5 16c.5-1.6 1.5-2.3 2.5-2.3s2 .7 2.5 2.3"/>
+              <line x1="14" y1="9" x2="18.5" y2="9"/>
+              <line x1="14" y1="13" x2="18.5" y2="13"/>
+            </svg>
+          </span>
+          <div>
+            <div style="font-size: 11.6px; font-weight: 800; color: var(--charcoal); line-height: 1.15;">
+              La llave única del sistema: cómo trabaja el DNI desde el turno hasta el consultorio
+            </div>
+            <div style="font-size: 9.6px; color: var(--muted);">
+              Un solo código por paciente conecta WhatsApp, Secretaría y Tablet sin duplicar fichas ni escribir texto en pantalla
+            </div>
+          </div>
+        </div>
+        <span class="dni-chip">EJEMPLO REAL</span>
+      </div>
+
+      <div class="dni-flow-grid">
+        <!-- PASO 1: WHATSAPP -->
+        <div class="dni-step-box">
+          <div class="dni-step-tag">1 · Reserva en Sofía</div>
+          <div style="font-size: 10px; color: var(--charcoal-mid); line-height: 1.32;">
+            Al pedir turno por WhatsApp (o al cargarlo secretaría), Sofía registra el <strong>DNI como ficha única</strong>:
+          </div>
+          <div style="background: var(--wa-out); border: 1px solid var(--forest-border); border-radius: 6px; padding: 5px 6.5px; font-size: 9px; color: var(--charcoal); line-height: 1.3;">
+            <strong>Juan Pérez</strong> · <span class="dni-chip" style="font-size: 8.2px; padding: 0 4px;">DNI 28.410.520</span><br>
+            Turno: <strong>09:30 hs</strong> · Consultorio 1
+          </div>
+        </div>
+
+        <div class="dni-arrow">→</div>
+
+        <!-- PASO 2: TABLET DNI VISUAL -->
+        <div class="dni-step-box highlight">
+          <div class="dni-step-tag">2 · Check-in en Tótem (5 seg)</div>
+          <div class="keypad-wrap">
+            <div class="mini-keypad">
+              <div class="mini-keypad-screen">28.410.520</div>
+              <div class="mini-keypad-grid">
+                <div class="kp-key">1</div><div class="kp-key">2</div><div class="kp-key">3</div>
+                <div class="kp-key">4</div><div class="kp-key">5</div><div class="kp-key">6</div>
+                <div class="kp-key">7</div><div class="kp-key">8</div><div class="kp-key">9</div>
+                <div class="kp-key">⌫</div><div class="kp-key">0</div><div class="kp-key ok">✓</div>
+              </div>
+            </div>
+            <div class="mini-welcome">
+              <div>
+                <div style="font-size: 7.4px; color: var(--sand); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;">Turno encontrado</div>
+                <div style="margin-top: 2px;">¡Hola <strong>Juan Pérez</strong>!<br>Turno <strong>09:30 hs</strong> · Box 1</div>
+              </div>
+              <div class="mini-welcome-btn">CONFIRMAR ✓</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="dni-arrow">→</div>
+
+        <!-- PASO 3: EN ESPERA Y TV -->
+        <div class="dni-step-box">
+          <div class="dni-step-tag">3 · Aviso Automático</div>
+          <div style="font-size: 10px; color: var(--charcoal-mid); line-height: 1.32;">
+            Apenas confirma llegada, <strong>aparece en la cola del médico</strong> y de secretaría sin interrumpir el mostrador.
+          </div>
+          <div style="background: var(--stone-bg); border: 1px solid var(--stone-border); border-radius: 6px; padding: 5px 6.5px; font-size: 8.9px; color: var(--charcoal); line-height: 1.3;">
+            <strong>✓ Privacidad total:</strong> nadie ve la lista de otros pacientes en la tablet.
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- PREGUNTAS CLAVE PARA LA COMISIÓN -->
-    <div style="margin-bottom: 12px;">
+    <div style="margin-bottom: 9px;">
       <div class="eyebrow-dark">Claridad técnica para la decisión</div>
-      <h2 style="font-size: 18.5px; margin-bottom: 7px;">Preguntas frecuentes de la comisión directiva y recepción</h2>
-      <div class="grid-2" style="gap: 9px;">
+      <h2 style="font-size: 16.8px; margin-bottom: 5px;">Preguntas frecuentes de la comisión directiva y recepción</h2>
+      <div class="grid-2" style="gap: 7.5px;">
         <div class="faq-card">
           <div class="faq-q">¿El centro debe comprar la tablet o equipamiento costoso?</div>
-          <div class="faq-a">No. <strong>SOF-IA provee la tablet de 10" y su soporte fijo de mostrador en comodato con $0 de inversión inicial</strong>. Para la sala de espera se utiliza el Smart TV que ya posea el centro (o un adaptador HDMI económico si el televisor no fuera Smart).</div>
+          <div class="faq-a">No. <strong>SOF-IA provee la tablet de 10" y su soporte fijo de mostrador en comodato con $0 de inversión inicial</strong>. Para la sala de espera se utiliza el Smart TV que ya posea el centro (o un adaptador HDMI dedicado si el televisor no fuera Smart).</div>
         </div>
         <div class="faq-card">
           <div class="faq-q">¿Hay que cambiar el número de teléfono fijo de siempre?</div>
-          <div class="faq-a">No. Se mantiene <strong>exactamente el mismo número fijo histórico</strong> del consultorio. Activamos desvío automático por ocupado o falta de respuesta (o portabilidad VoIP si prefieren líneas simultáneas) para que ningún afiliado deba aprender un número nuevo.</div>
+          <div class="faq-a">No. Se mantiene <strong>exactamente el mismo número fijo histórico</strong> del consultorio. Activamos desvío automático por ocupado o falta de respuesta para que ningún afiliado deba aprender un número nuevo.</div>
         </div>
         <div class="faq-card">
-          <div class="faq-q">¿Qué pasa si un paciente mayor no sabe usar la tablet?</div>
-          <div class="faq-a">La pantalla tiene letra muy grande y solo 2 o 3 botones claros. Además, la secretaria también puede anunciar al paciente con un clic desde su panel en caso de que necesite asistencia en mostrador.</div>
+          <div class="faq-q">¿Qué pasa si un paciente mayor no sabe usar la tablet o sacó por teléfono?</div>
+          <div class="faq-a">Solo ingresa los números de su DNI en un teclado gigante estilo cajero (no escribe texto). Si sacó turno sin DNI o prefiere el mostrador, la secretaria lo valida y anuncia en la cola con 1 clic.</div>
         </div>
         <div class="faq-card">
           <div class="faq-q">¿Interrumpe la atención durante la instalación?</div>
@@ -1126,26 +1354,26 @@
 
     <!-- PLAN DE IMPLEMENTACIÓN -->
     <div class="steps-bar">
-      <div class="inline-head" style="margin-bottom: 8px;">
+      <div class="inline-head" style="margin-bottom: 6px;">
         <span class="inline-icon-sm forest">
-          <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <svg class="ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
           </svg>
         </span>
-        <span style="font-size: 12.6px; font-weight: 800; color: var(--charcoal);">Implementación rápida y ordenada en 2 semanas</span>
+        <span style="font-size: 11.8px; font-weight: 800; color: var(--charcoal);">Implementación rápida y ordenada en 2 semanas</span>
       </div>
-      <div class="grid-3" style="gap: 9px;">
+      <div class="grid-3" style="gap: 8px;">
         <div class="step-item">
           <div class="step-num">Semana 1 · Relevamiento y Canales</div>
-          <div style="font-size: 10.7px; color: var(--muted); line-height: 1.36;">Cargamos horarios, coberturas y reglas en <strong>Sofía WhatsApp</strong> y configuramos el desvío de la <strong>línea fija</strong> hacia el buzón inteligente.</div>
+          <div style="font-size: 10.1px; color: var(--muted); line-height: 1.32;">Cargamos horarios, coberturas y reglas en <strong>Sofía WhatsApp</strong> y configuramos el desvío de la <strong>línea fija</strong> hacia el buzón inteligente.</div>
         </div>
         <div class="step-item">
           <div class="step-num">Semana 2 · Sala de Espera</div>
-          <div style="font-size: 10.7px; color: var(--muted); line-height: 1.36;">Entregamos e instalamos la <strong>tablet en recepción</strong>, vinculamos el <strong>Smart TV</strong> y dejamos listo el botón llamador en el <strong>celular del médico</strong>.</div>
+          <div style="font-size: 10.1px; color: var(--muted); line-height: 1.32;">Instalamos la <strong>tablet en recepción</strong>, vinculamos el <strong>televisor</strong> y dejamos listo el botón llamador en el <strong>celular del médico</strong>.</div>
         </div>
         <div class="step-item">
           <div class="step-num">Puesta en Vivo · Acompañada</div>
-          <div style="font-size: 10.7px; color: var(--muted); line-height: 1.36;">Prueba integral en vivo con recepción y el profesional, ajustes finos de volumen/mensajes y soporte local permanente.</div>
+          <div style="font-size: 10.1px; color: var(--muted); line-height: 1.32;">Prueba integral en vivo con recepción y el profesional, ajustes finos de volumen/mensajes y soporte local permanente.</div>
         </div>
       </div>
     </div>
