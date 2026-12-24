@@ -100,7 +100,8 @@ class AppointmentService:
         appointment_date: datetime,
         notes: Optional[str] = None,
         patient_dni: Optional[str] = None,
-        patient_insurance: Optional[str] = None
+        patient_insurance: Optional[str] = None,
+        status: str = "agendado"
     ) -> Appointment:
         clean_phone = "".join(filter(str.isdigit, patient_phone))
         clean_dni = normalize_dni(patient_dni)
@@ -115,7 +116,8 @@ class AppointmentService:
             patient_insurance=clean_insurance,
             doctor_or_service=doctor_or_service.strip(),
             appointment_date=appointment_date,
-            status="agendado",
+            status=status,
+            confirmation_received_at=utc_now() if status == "confirmado" else None,
             notes=notes
         )
         db.add(apt)

@@ -1603,6 +1603,13 @@ class TenantDispatcher:
                         apt_dt = utc_now() + timedelta(days=1)
                         apt_dt = apt_dt.replace(hour=17, minute=0, second=0, microsecond=0)
 
+                    # Short-notice WhatsApp bookings (< 36h ahead, e.g. today for tomorrow)
+                    # were JUST confirmed directly by the patient in chat: mark as 'confirmado'
+                    # so the 24h reminder cron doesn't spam them 10 minutes later nor release
+                    # the slot at the 18:00 hs cutoff.
+                    anticipation_hours = (apt_dt - utc_now()).total_seconds() / 3600.0
+                    initial_status = "confirmado" if anticipation_hours < 36.0 else "agendado"
+
                     new_apt = appointment_service.create_appointment(
                         db=db,
                         tenant_id=tenant.id,
@@ -1612,7 +1619,8 @@ class TenantDispatcher:
                         appointment_date=apt_dt,
                         notes="Agendado autónomamente por WhatsApp",
                         patient_dni=p_dni,
-                        patient_insurance=p_insurance
+                        patient_insurance=p_insurance,
+                        status=initial_status
                     )
                     dni_disp = format_dni_display(new_apt.patient_dni)
                     ins_disp = new_apt.patient_insurance or ""

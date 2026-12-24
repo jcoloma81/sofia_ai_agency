@@ -324,3 +324,93 @@ async def test_public_demo_sends_secretary_mirror_card_with_dni():
         assert "OSER" in mirror_txt
 
     _cleanup_tenant(db, slug)
+
+
+@pytest.mark.asyncio
+async def test_short_notice_whatsapp_booking_auto_confirms_and_skips_10min_reminder():
+    """
+    A patient who just booked via WhatsApp for tomorrow (< 36h ahead) must be marked
+    as 'confirmado' immediately so:
+    1. The reminder cron NEVER sends a redundant 'confirmá tu turno' 10 minutes later.
+    2. The 18:00 hs cutoff NEVER releases their slot to the waitlist.
+    Meanwhile, bookings >= 36h ahead remain 'agendado' so they receive the 24h reminder.
+    """
+    db = next(get_db())
+    slug = "clinica_short_notice_test"
+    _cleanup_tenant(db, slug)
+
+    tenant = Tenant(
+        slug=slug,
+        name="Consultorio Sin Spam",
+        business_type="salud",
+        owner_name="Dra. Gabriela Pesutto",
+        owner_phone="5493434008899",
+        modules_enabled="turnos_rellena_huecos",
+        knowledge_base='{"obras_sociales": ["PAMI", "OSER"]}',
+        active=True,
+        is_paused=False,
+    )
+    db.add(tenant)
+    db.commit()
+    db.refresh(tenant)
+
+    now = datetime.now(timezone.utc)
+    tomorrow_iso = (now + timedelta(hours=22)).replace(minute=30, second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M:00")
+    far_future_iso = (now + timedelta(days=5)).replace(hour=14, minute=0, second=0, microsecond=0).strftime("%Y-%m-%dT%H:%M:00")
+
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_http, \
+         patch("app.services.whatsapp.send_owner_or_admin_alert", new_callable=AsyncMock), \
+         patch("app.services.tenant_service.TenantService.send_branded_notification", new_callable=AsyncMock):
+        # 1. Short-notice booking (tomorrow, ~22h ahead) -> auto 'confirmado'
+        mock_http.return_value = _mock_gemini_response(
+            f'¡Listo Esther! Turno confirmado para mañana.\n'
+            f'[AGENDAR_TURNO: {{"paciente": "Esther Gimenez", "dni": "4.213.689", "obra_social": "PAMI", "fecha_hora": "{tomorrow_iso}", "servicio": "Dra. Gabriela Pesutto"}}]'
+        )
+        await tenant_dispatcher.process_tenant_message(
+            db=db,
+            tenant=tenant,
+            phone="5493435004411",
+            message="Soy Esther Gimenez DNI 4213689 PAMI quiero turno mañana"
+        )
+
+        # 2. Far-future booking (5 days ahead) -> stays 'agendado' for future 24h reminder
+        mock_http.return_value = _mock_gemini_response(
+            f'¡Listo Roberto! Turno agendado para la semana que viene.\n'
+            f'[AGENDAR_TURNO: {{"paciente": "Roberto Díaz", "dni": "22.333.444", "obra_social": "OSER", "fecha_hora": "{far_future_iso}", "servicio": "Dra. Gabriela Pesutto"}}]'
+        )
+        await tenant_dispatcher.process_tenant_message(
+            db=db,
+            tenant=tenant,
+            phone="5493435004422",
+            message="Soy Roberto Díaz DNI 22333444 OSER quiero turno en 5 días"
+        )
+
+    esther_apt = db.query(Appointment).filter(
+        Appointment.tenant_id == tenant.id,
+        Appointment.patient_dni == "4213689"
+    ).first()
+    roberto_apt = db.query(Appointment).filter(
+        Appointment.tenant_id == tenant.id,
+        Appointment.patient_dni == "22333444"
+    ).first()
+
+    assert esther_apt is not None
+    assert esther_apt.status == "confirmado"
+    assert esther_apt.confirmation_received_at is not None
+
+    assert roberto_apt is not None
+    assert roberto_apt.status == "agendado"
+    assert roberto_apt.confirmation_received_at is None
+
+    # Cron reminder sweep right after booking -> MUST NOT send redundant reminder to Esther
+    with patch("app.services.whatsapp.send_whatsapp_interactive_buttons", new_callable=AsyncMock) as mock_rem:
+        res = await AppointmentService.scan_and_send_appointment_reminders(db)
+        assert res["reminders_24h"] == 0
+        assert mock_rem.call_count == 0
+
+    # 18:00 hs cutoff -> MUST NOT release Esther's slot to waitlist
+    with patch("app.services.whatsapp.send_owner_or_admin_alert", new_callable=AsyncMock):
+        offered = await AppointmentService.execute_cutoff_auto_cancellations(db, tenant.id)
+        assert offered == 0
+
+    _cleanup_tenant(db, slug)
