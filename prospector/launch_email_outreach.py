@@ -1,7 +1,7 @@
 """
-Lanzador de prospección B2B por Email Corporativo para Súper Actualizador PRO.
+Lanzador de prospección B2B por Email Corporativo (Súper Actualizador PRO y Sofía Clínicas).
 Envía correos con autenticación SPF/DKIM desde javier@sof-ia.site vía Brevo SMTP,
-con Reply-To directo a colomajavier@gmail.com.
+con Reply-To directo configurado en .env, y auto-routing Gmail Directo para casillas @gmail.com.
 """
 import os
 import sys
@@ -89,6 +89,79 @@ Web: https://sof-ia.site/actualizador
     return subject, plain_text, html_text
 
 
+def build_clinicas_email_content(
+    clinic_name: str,
+    city: Optional[str] = None,
+    contact_name: Optional[str] = None
+) -> tuple[str, str, str]:
+    """Generates clean 1-on-1 B2B email for medical centers (Sofía WhatsApp + optional landline AI)."""
+    saludo_nombre = f" {contact_name.strip()}" if contact_name and contact_name.strip() else ""
+    nombre_centro = clinic_name.strip() if clinic_name and clinic_name.strip() else "su centro médico"
+    centro_ref = f"a {nombre_centro}" if clinic_name and clinic_name.strip() else "su centro médico"
+    ubicacion_ref = f"en {city.strip()}" if city and city.strip() else "en la zona"
+
+    subject = f"Consulta rápida sobre turnos y recepción ({nombre_centro})"
+
+    plain_text = f"""Hola{saludo_nombre}, ¿cómo están?
+
+Encontré {centro_ref} buscando centros médicos {ubicacion_ref} y quería hacerles una consulta breve: ¿cómo se están organizando hoy cuando se satura la recepción entre mensajes de WhatsApp, llamados al teléfono fijo y pacientes que faltan sin avisar?
+
+Somos de Paraná y desarrollamos SOF-IA, un sistema de atención con Inteligencia Artificial pensado específicamente para consultorios y centros médicos que trabaja como apoyo de sus secretarias las 24 horas:
+
+• WhatsApp Oficial 24/7 (API de Meta): responde con trato natural consultas frecuentes (obras sociales, horarios, estudios), agenda turnos y envía recordatorios automáticos 48h y 24h antes para bajar el ausentismo. Si un paciente cancela, ofrece el hueco libre a la lista de espera.
+• Atención del teléfono fijo (opcional): para pacientes mayores que prefieren llamar, atiende sobre su mismo número fijo sin dar ocupado y le deja el pedido transcrito y ordenado a recepción para devolver el llamado sin perder a nadie.
+• Orden en sala de espera (opcional): recepción ágil por DNI en tablet de mostrador, llamador para el médico desde el celular y pantalla en el televisor existente.
+
+Pueden comenzar solo con WhatsApp (sin instalar equipos ni cambiar la planilla que ya usa secretaría) o sumar los módulos que necesiten. Pueden probar la demo interactiva en 1 minuto directo desde el celular acá:
+https://sof-ia.site/demo-sofia
+
+Si quieren ver el dossier completo o coordinar una charla breve de 10 minutos acá en Paraná para ver cómo se adaptaría a su centro, me responden este correo o me escriben por WhatsApp al +54 9 343 453-6447.
+
+Un saludo cordial,
+Javier Coloma
+SOF-IA • Soluciones para Centros Médicos
+WhatsApp: +54 9 343 453-6447 (Paraná, Entre Ríos)
+Web: https://sof-ia.site/sofia
+"""
+
+    html_text = f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="font-family: Arial, Helvetica, sans-serif; font-size: 15px; color: #1f2937; line-height: 1.6; margin: 0; padding: 10px 0;">
+  <p>Hola<strong>{saludo_nombre}</strong>, ¿cómo están?</p>
+
+  <p>Encontré <strong>{centro_ref}</strong> buscando centros médicos {ubicacion_ref} y quería hacerles una consulta breve: ¿cómo se están organizando hoy cuando se satura la recepción entre mensajes de WhatsApp, llamados al teléfono fijo y pacientes que faltan sin avisar?</p>
+
+  <p>Somos de Paraná y desarrollamos <strong>SOF-IA</strong>, un sistema de atención con Inteligencia Artificial pensado específicamente para consultorios y centros médicos que trabaja como apoyo de sus secretarias las 24 horas:</p>
+
+  <ul style="padding-left: 20px; margin: 12px 0;">
+    <li style="margin-bottom: 8px;"><strong>WhatsApp Oficial 24/7 (API de Meta):</strong> responde con trato natural consultas frecuentes (obras sociales, horarios, estudios), agenda turnos y envía recordatorios automáticos 48h y 24h antes para bajar el ausentismo. Si un paciente cancela, ofrece el hueco libre a la lista de espera.</li>
+    <li style="margin-bottom: 8px;"><strong>Atención del teléfono fijo (opcional):</strong> para pacientes mayores que prefieren llamar, atiende sobre su mismo número fijo sin dar ocupado y le deja el pedido transcrito y ordenado a recepción para devolver el llamado sin perder a nadie.</li>
+    <li style="margin-bottom: 8px;"><strong>Orden en sala de espera (opcional):</strong> recepción ágil por DNI en tablet de mostrador, llamador para el médico desde el celular y pantalla en el televisor existente.</li>
+  </ul>
+
+  <p>Pueden comenzar solo con WhatsApp (sin instalar equipos ni cambiar la planilla que ya usa secretaría) o sumar los módulos que necesiten. Pueden probar la <strong>demo interactiva en 1 minuto</strong> directo desde el celular acá:<br>
+  <a href="https://sof-ia.site/demo-sofia" style="color: #0f766e;">https://sof-ia.site/demo-sofia</a></p>
+
+  <p>Si quieren ver el dossier completo o coordinar una charla breve de 10 minutos acá en Paraná para ver cómo se adaptaría a su centro, me responden este correo o me escriben por WhatsApp al <a href="https://wa.me/5493434536447" style="color: #0f766e; text-decoration: none;">+54 9 343 453-6447</a>.</p>
+
+  <p style="margin-top: 25px; margin-bottom: 5px;">Un saludo cordial,</p>
+  <p style="margin-top: 0; line-height: 1.4;">
+    <strong>Javier Coloma</strong><br>
+    <span style="color: #0f766e; font-size: 14px;">SOF-IA • Soluciones para Centros Médicos</span><br>
+    <span style="font-size: 13px; color: #4b5563;">
+      WhatsApp: <a href="https://wa.me/5493434536447" style="color: #111827; text-decoration: none;">+54 9 343 453-6447</a> (Paraná, Entre Ríos)<br>
+      Web: <a href="https://sof-ia.site/sofia" style="color: #0f766e; text-decoration: none;">sof-ia.site/sofia</a>
+    </span>
+  </p>
+</body>
+</html>"""
+
+    return subject, plain_text, html_text
+
+
 def send_email_via_brevo(to_email: str, subject: str, plain_text: str, html_text: Optional[str] = None) -> bool:
     """Sends an email through Brevo SMTP using authenticated domain javier@sof-ia.site."""
     smtp_server = settings.BREVO_SMTP_SERVER
@@ -154,12 +227,12 @@ def send_email_via_gmail(to_email: str, subject: str, plain_text: str) -> bool:
         return False
 
 
-def send_email_smart(to_email: str, subject: str, plain_text: str, html_text: Optional[str] = None, engine: str = "auto") -> bool:
-    """Smart routing: Sends @gmail.com leads via Google SMTP (Primary inbox), and corporate leads via Brevo."""
+def send_email_smart(to_email: str, subject: str, plain_text: str, html_text: Optional[str] = None, engine: str = "gmail") -> bool:
+    """Smart routing: Defaults to Gmail Directo (Primary inbox). Optional 'auto' or 'brevo' overrides."""
     is_gmail_recipient = "@gmail.com" in to_email.lower()
 
     if engine == "gmail" or (engine == "auto" and is_gmail_recipient):
-        print("      [Motor: Gmail Directo (Bypass Promociones)]")
+        print("      [Motor: Gmail Directo (Bandeja Principal)]")
         return send_email_via_gmail(to_email, subject, plain_text)
     else:
         print("      [Motor: Brevo Corporativo javier@sof-ia.site (SPF/DKIM)]")
@@ -171,19 +244,32 @@ def run_email_campaign(
     dry_run: bool = False,
     delay_seconds: int = 15,
     test_to: Optional[str] = None,
-    engine: str = "auto",
-    plain_only: bool = False
+    engine: str = "gmail",
+    plain_only: bool = False,
+    campaign: str = "actualizador_pro"
 ):
     """Executes the cold B2B email outreach campaign."""
+    is_clinicas = (campaign == "sofia_clinicas")
+    campaign_label = "Sofía AI — Centros Médicos" if is_clinicas else "Súper Actualizador PRO"
+
     if test_to:
         print("=" * 75)
-        print("🧪 MODO TEST: Enviando correo de prueba individual")
+        print(f"🧪 MODO TEST ({campaign_label}): Enviando correo de prueba individual")
         print(f"📧 Destinatario: {test_to} | Motor: {engine} | Solo texto: {plain_only}")
         print("=" * 75)
-        subj, plain, html = build_email_content(merchant_name="Ferretería Demo", contact_name="Javier")
+        if is_clinicas:
+            subj, plain, html = build_clinicas_email_content(
+                clinic_name="Centro Médico Demo",
+                city="Paraná",
+                contact_name="Javier"
+            )
+        else:
+            subj, plain, html = build_email_content(merchant_name="Ferretería Demo", contact_name="Javier")
         html_payload = None if plain_only else html
         if dry_run:
             print(f"[DRY-RUN] Se enviaría correo con asunto: '{subj}'")
+            print("-" * 75)
+            print(plain)
             return
         success = send_email_smart(test_to, subj, plain, html_payload, engine=engine)
         if success:
@@ -195,20 +281,22 @@ def run_email_campaign(
     db = SessionLocal()
     try:
         leads = db.query(Prospect).filter(
-            Prospect.campaign == "actualizador_pro",
+            Prospect.campaign == campaign,
             Prospect.status == "pending",
             Prospect.email != None,
             Prospect.email != ""
         ).order_by(Prospect.id.asc()).limit(limit).all()
 
         if not leads:
-            print("ℹ️ No hay prospectos pendientes con email en la campaña 'actualizador_pro'.")
+            print(f"ℹ️ No hay prospectos pendientes con email en la campaña '{campaign}'.")
             return
 
+        entity_plural = "centros médicos" if is_clinicas else "comercios"
+        engine_desc = "GMAIL DIRECTO (100% Bandeja Principal)" if engine == "gmail" else f"{engine.upper()}"
         print("=" * 75)
-        print("🚀 DESPACHADOR OFICIAL DE EMAIL B2B (Súper Actualizador PRO)")
-        print(f"🎯 Total a procesar: {len(leads)} comercios con email (estado: pending)")
-        print(f"📧 Motor de envío: {engine.upper()} (Auto-routing activo)")
+        print(f"🚀 DESPACHADOR OFICIAL DE EMAIL B2B ({campaign_label})")
+        print(f"🎯 Total a procesar: {len(leads)} {entity_plural} con email (estado: pending)")
+        print(f"📧 Motor de envío: {engine_desc}")
         print(f"⏱️ Intervalo entre envíos: {delay_seconds}s | Modo Dry-Run: {dry_run}")
         print("=" * 75)
 
@@ -219,7 +307,14 @@ def run_email_campaign(
             target_email = lead.email.strip()
             print(f"\n[{idx}/{len(leads)}] {lead.name} ({lead.city or 'S/D'}) | Email: {target_email}")
 
-            subj, plain, html = build_email_content(merchant_name=lead.name, contact_name=lead.contact_name)
+            if is_clinicas:
+                subj, plain, html = build_clinicas_email_content(
+                    clinic_name=lead.name,
+                    city=lead.city,
+                    contact_name=lead.contact_name
+                )
+            else:
+                subj, plain, html = build_email_content(merchant_name=lead.name, contact_name=lead.contact_name)
             html_payload = None if plain_only else html
 
             if dry_run:
@@ -245,13 +340,13 @@ def run_email_campaign(
                 time.sleep(delay_seconds)
 
         print("\n" + "=" * 75)
-        print(f"🏁 Campaña de Email finalizada: {sent_count} enviados | {error_count} errores")
+        print(f"🏁 Campaña de Email ({campaign}) finalizada: {sent_count} enviados | {error_count} errores")
         print("=" * 75)
 
         if not dry_run and sent_count > 0:
             try:
                 from prospector.export_leads_excel import export_leads_to_excel
-                export_leads_to_excel()
+                export_leads_to_excel(campaign=campaign)
             except Exception as e:
                 print(f"⚠️ Error actualizando Excel: {e}")
 
@@ -260,12 +355,13 @@ def run_email_campaign(
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Lanzador de prospección B2B por Email para Actualizador Pro")
-    parser.add_argument("--limit", type=int, default=15, help="Cantidad de comercios con email a enviar (default: 15)")
+    parser = argparse.ArgumentParser(description="Lanzador de prospección B2B por Email (Actualizador Pro / Sofía Clínicas)")
+    parser.add_argument("--campaign", type=str, default="actualizador_pro", choices=["actualizador_pro", "sofia_clinicas"], help="Campaña a despachar (default: actualizador_pro)")
+    parser.add_argument("--limit", type=int, default=15, help="Cantidad de prospectos con email a enviar (default: 15)")
     parser.add_argument("--dry-run", action="store_true", help="Simula el envío sin disparar correos reales")
     parser.add_argument("--delay", type=int, default=15, help="Segundos entre envíos (default: 15)")
     parser.add_argument("--test-to", type=str, default=None, help="Envía un correo de prueba a esta casilla específica")
-    parser.add_argument("--engine", type=str, default="auto", choices=["auto", "brevo", "gmail"], help="Motor de envío (default: auto)")
+    parser.add_argument("--engine", type=str, default="gmail", choices=["gmail", "auto", "brevo"], help="Motor de envío (default: gmail — bandeja Principal)")
     parser.add_argument("--plain-only", action="store_true", help="Envía solo texto plano sin HTML para maximizar entrada a Principal")
 
     args = parser.parse_args()
@@ -275,5 +371,6 @@ if __name__ == "__main__":
         delay_seconds=args.delay,
         test_to=args.test_to,
         engine=args.engine,
-        plain_only=args.plain_only
+        plain_only=args.plain_only,
+        campaign=args.campaign
     )
