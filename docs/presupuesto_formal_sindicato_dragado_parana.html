@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Presupuesto SOF-2612-SDB — Sindicato de Dragado y Balizamiento Seccional Paraná</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 0;
+    }
+
+    body {
+      font-family: 'Carlito', 'Calibri', 'Arial', sans-serif;
+      color: #1F2937;
+      background: #E5E7EB;
+      font-size: 9.5pt;
+      line-height: 1.36;
+    }
+
+    .page {
+      width: 210mm;
+      height: 297mm;
+      padding: 13mm 16.5mm 11.5mm 16.5mm;
+      margin: 8mm auto;
+      background: #FFFFFF;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      page-break-inside: avoid;
+      overflow: hidden;
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .page {
+        margin: 0;
+        width: 210mm;
+        height: 297mm;
+      }
+      .page:last-child { page-break-after: avoid; }
+    }
+
+    /* MEMBRETE FORMAL */
+    .letterhead {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding-bottom: 9px;
+      border-bottom: 2px solid #1B365D;
+      margin-bottom: 12px;
+    }
+
+    .issuer-name {
+      font-size: 13.5pt;
+      font-weight: 700;
+      color: #1B365D;
+      letter-spacing: 0.2px;
+      line-height: 1.15;
+    }
+
+    .issuer-trade {
+      font-size: 9.3pt;
+      font-weight: 600;
+      color: #374151;
+      margin-top: 2px;
+      margin-bottom: 5px;
+    }
+
+    .issuer-meta {
+      font-size: 8.4pt;
+      color: #4B5563;
+      line-height: 1.38;
+    }
+
+    .doc-box {
+      border: 1px solid #94A3B8;
+      padding: 6px 11px;
+      min-width: 185px;
+      background: #F8FAFC;
+    }
+
+    .doc-box-title {
+      font-size: 10.5pt;
+      font-weight: 700;
+      color: #1B365D;
+      letter-spacing: 0.8px;
+      border-bottom: 1px solid #CBD5E1;
+      padding-bottom: 3px;
+      margin-bottom: 4px;
+      text-align: center;
+    }
+
+    .doc-box-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 8.4pt;
+      color: #374151;
+      line-height: 1.42;
+    }
+
+    .doc-box-row strong {
+      color: #111827;
+    }
+
+    /* ENCABEZADO PÁGINA 2 */
+    .cont-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding-bottom: 5px;
+      border-bottom: 1.5px solid #1B365D;
+      margin-bottom: 10px;
+      font-size: 8.4pt;
+      color: #4B5563;
+    }
+
+    .cont-header strong {
+      color: #1B365D;
+      font-size: 9pt;
+    }
+
+    /* DESTINATARIO */
+    .recipient-block {
+      border: 1px solid #CBD5E1;
+      background: #FAFAFA;
+      padding: 8px 11px;
+      margin-bottom: 11px;
+    }
+
+    .recipient-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9.2pt;
+    }
+
+    .recipient-table td {
+      padding: 1.5px 0;
+      vertical-align: top;
+    }
+
+    .recipient-table td.lbl {
+      width: 88px;
+      font-weight: 700;
+      color: #374151;
+    }
+
+    .recipient-table td.val {
+      color: #111827;
+    }
+
+    .intro-p {
+      margin-bottom: 11px;
+      text-align: justify;
+      color: #1F2937;
+      font-size: 9.4pt;
+      line-height: 1.4;
+    }
+
+    /* TÍTULOS DE SECCIÓN */
+    h2 {
+      font-size: 10.2pt;
+      font-weight: 700;
+      color: #1B365D;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      border-bottom: 1px solid #CBD5E1;
+      padding-bottom: 2.5px;
+      margin-top: 2px;
+      margin-bottom: 8px;
+    }
+
+    h3 {
+      font-size: 9.4pt;
+      font-weight: 700;
+      color: #111827;
+      margin-bottom: 3px;
+    }
+
+    .scope-item {
+      margin-bottom: 9px;
+    }
+
+    .scope-item p {
+      text-align: justify;
+      font-size: 9.1pt;
+      color: #262E3B;
+      line-height: 1.38;
+    }
+
+    .scope-sublist {
+      margin-top: 3px;
+      margin-left: 15px;
+      font-size: 8.9pt;
+      color: #374151;
+      line-height: 1.36;
+    }
+
+    .scope-sublist li {
+      margin-bottom: 2px;
+      text-align: justify;
+    }
+
+    /* TABLAS PRESUPUESTARIAS */
+    .sub-heading {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #1F2937;
+      margin-top: 2px;
+      margin-bottom: 4px;
+    }
+
+    table.budget {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 9px;
+      font-size: 8.6pt;
+    }
+
+    table.budget th {
+      background: #1B365D;
+      color: #FFFFFF;
+      font-weight: 700;
+      text-align: left;
+      padding: 5px 7px;
+      border: 1px solid #1B365D;
+      font-size: 8.5pt;
+    }
+
+    table.budget th.num,
+    table.budget td.num {
+      text-align: right;
+      white-space: nowrap;
+      width: 112px;
+    }
+
+    table.budget td {
+      padding: 5.5px 7px;
+      border: 1px solid #CBD5E1;
+      vertical-align: top;
+      color: #1F2937;
+      line-height: 1.34;
+    }
+
+    table.budget tr.alt td {
+      background: #F8FAFC;
+    }
+
+    table.budget td.concept {
+      width: 146px;
+      font-weight: 700;
+      color: #111827;
+    }
+
+    table.budget td.num {
+      font-weight: 700;
+      font-size: 9.8pt;
+      color: #111827;
+    }
+
+    .price-note {
+      display: block;
+      font-size: 7.9pt;
+      font-weight: 400;
+      color: #4B5563;
+      margin-top: 1.5px;
+    }
+
+    .obs-box {
+      border-left: 3px solid #1B365D;
+      background: #F8FAFC;
+      padding: 5px 9px;
+      font-size: 8.3pt;
+      color: #374151;
+      margin-bottom: 7px;
+      line-height: 1.32;
+    }
+
+    .obs-box p + p {
+      margin-top: 2.5px;
+    }
+
+    /* CONDICIONES */
+    .cond-list {
+      list-style: none;
+      margin-bottom: 8px;
+    }
+
+    .cond-list li {
+      font-size: 8.35pt;
+      color: #262E3B;
+      line-height: 1.32;
+      margin-bottom: 3px;
+      padding-left: 11px;
+      position: relative;
+      text-align: justify;
+    }
+
+    .cond-list li::before {
+      content: "–";
+      position: absolute;
+      left: 0;
+      color: #1B365D;
+      font-weight: 700;
+    }
+
+    /* CIERRE Y FIRMA */
+    .closing-note {
+      font-size: 8.45pt;
+      color: #262E3B;
+      text-align: justify;
+      margin-bottom: 7px;
+      line-height: 1.33;
+    }
+
+    .closing-note a {
+      color: #1B365D;
+      text-decoration: underline;
+    }
+
+    .sig-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-top: 12px;
+      margin-bottom: 6px;
+    }
+
+    .sig-box {
+      width: 265px;
+      border-top: 1px solid #4B5563;
+      padding-top: 5px;
+      font-size: 8.4pt;
+      color: #374151;
+      line-height: 1.38;
+    }
+
+    .sig-name {
+      font-weight: 700;
+      font-size: 9.2pt;
+      color: #111827;
+    }
+
+    .accept-box {
+      width: 245px;
+      border-top: 1px solid #94A3B8;
+      padding-top: 5px;
+      font-size: 8.3pt;
+      color: #4B5563;
+      line-height: 1.38;
+    }
+
+    /* PIE DE PÁGINA */
+    .footer {
+      border-top: 1px solid #CBD5E1;
+      padding-top: 5px;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8pt;
+      color: #6B7280;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 1: MEMBRETE, DESTINATARIO Y ALCANCE TÉCNICO                     -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <!-- MEMBRETE -->
+    <div class="letterhead">
+      <div>
+        <div class="issuer-name">SOF-IA</div>
+        <div class="issuer-trade">Soluciones de Atención Inteligente y Automatización</div>
+        <div class="issuer-meta">
+          Titular: Felipe Javier Coloma · CUIT: 20-28647775-6 · Nogoyá 572, Paraná (CP 3100), Entre Ríos<br>
+          Web: sof-ia.site · Tel./WhatsApp: +54 9 343 453-6447 · Correo: colomajavier@gmail.com
+        </div>
+      </div>
+      <div class="doc-box">
+        <div class="doc-box-title">PRESUPUESTO</div>
+        <div class="doc-box-row"><span>Referencia:</span><strong>SOF-2612-SDB</strong></div>
+        <div class="doc-box-row"><span>Fecha:</span><strong>28/12/2026</strong></div>
+        <div class="doc-box-row"><span>Validez:</span><strong>30 días corridos</strong></div>
+        <div class="doc-box-row"><span>Moneda:</span><strong>Pesos (ARS)</strong></div>
+      </div>
+    </div>
+
+    <!-- DESTINATARIO -->
+    <div class="recipient-block">
+      <table class="recipient-table">
+        <tr>
+          <td class="lbl">Señores:</td>
+          <td class="val"><strong>Sindicato de Dragado y Balizamiento — Seccional Paraná</strong></td>
+        </tr>
+        <tr>
+          <td class="lbl">Atención:</td>
+          <td class="val">Comisión Directiva / Dirección de Consultorio Médico</td>
+        </tr>
+        <tr>
+          <td class="lbl">Localidad:</td>
+          <td class="val">Paraná, Entre Ríos</td>
+        </tr>
+        <tr>
+          <td class="lbl">Referencia:</td>
+          <td class="val">Implementación de Sistema Integral de Atención Telefónica, WhatsApp Oficial y Gestión de Sala de Espera (1 Consultorio).</td>
+        </tr>
+      </table>
+    </div>
+
+    <p class="intro-p">
+      De nuestra mayor consideración: por medio de la presente elevamos a su evaluación el presupuesto correspondiente a la
+      implementación, configuración, puesta en marcha y mantenimiento mensual de un sistema unificado orientado a resolver la
+      atención de llamadas telefónicas, centralizar consultas y turnos por WhatsApp y ordenar el flujo de pacientes en la sala de
+      espera del consultorio médico de la institución.
+    </p>
+
+    <h2>1. Alcance técnico del servicio</h2>
+
+    <div class="scope-item">
+      <h3>1.1. Atención automatizada de la línea telefónica fija (Desvío condicional)</h3>
+      <p>
+        Se mantiene el número telefónico fijo actual del consultorio sin necesidad de reemplazarlo. Mediante la activación del
+        servicio de transferencia o desvío condicional en la compañía telefónica (por línea ocupada o ante ausencia de respuesta
+        luego de 3 a 4 tonos), toda llamada que secretaría no pueda atender en el momento es recibida automáticamente por una
+        central en la nube sin generar tono ocupado, incluso ante llamadas simultáneas.
+      </p>
+      <ul class="scope-sublist">
+        <li>Locución guiada y pausada pensada especialmente para afiliados mayores: solicita los datos de a uno por vez (nombre y apellido, motivo de la consulta o receta y DNI en caso de tenerlo a mano), con repetición automática ante silencio.</li>
+        <li>Registro automático del número telefónico entrante (identificador de llamadas), transcripción del pedido en segundos y envío ordenado en ficha a secretaría para su seguimiento y confirmación (hasta 1.000 llamadas mensuales).</li>
+      </ul>
+    </div>
+
+    <div class="scope-item">
+      <h3>1.2. Atención 24/7 con SOF-IA en WhatsApp Business Oficial (API de Meta)</h3>
+      <p>
+        Implementación y configuración de <strong>SOF-IA</strong> operando sobre la plataforma oficial de WhatsApp Business (API
+        oficial de Meta) con línea exclusiva del consultorio. Atiende las 24 horas con trato natural, claro y cordial —sin menús
+        rígidos ni respuestas robóticas—, responde consultas frecuentes (horarios, profesionales, coberturas y requisitos),
+        gestiona solicitudes de turnos con confirmación y recordatorios, ordena pedidos de recetas con datos completos y deriva a
+        secretaría cualquier caso que requiera intervención humana, sin inventar información ni emitir indicaciones médicas.
+      </p>
+      <ul class="scope-sublist">
+        <li><strong>Identificación unificada por DNI:</strong> cada afiliado queda registrado bajo su número de DNI como ficha única en los canales de atención, evitando duplicaciones y vinculando el turno con la recepción presencial.</li>
+        <li><strong>Sincronización automática y respaldo en la nube desde la PC de recepción:</strong> se instala un módulo silencioso en la computadora de secretaría que guarda automáticamente en la nube cada turno, alta o modificación cargada en su planilla habitual. Así, secretaría mantiene su forma de trabajo, toda la agenda se sincroniza al instante con SOF-IA y la sala de espera, y los datos quedan resguardados ante cortes de luz o fallas del equipo.</li>
+      </ul>
+    </div>
+
+    <div class="scope-item">
+      <h3>1.3. Gestión de sala de espera (Recepción por DNI, llamador médico y pantalla TV)</h3>
+      <p>
+        Integración en tiempo real de tres puestos sincronizados sobre la misma base de turnos:
+      </p>
+      <ul class="scope-sublist">
+        <li><strong>Recepción (Tablet táctil de 10"):</strong> instalada en soporte fijo de mostrador y bloqueada en modo kiosco con autoarranque. El paciente anuncia su llegada ingresando únicamente su DNI en un teclado numérico de gran tamaño, sin exhibir listados de terceros (privacidad total). Quienes no deseen utilizarla pueden anunciarse normalmente en secretaría.</li>
+        <li><strong>Consultorio (Llamador para el profesional):</strong> acceso web seguro desde el teléfono celular o computadora del médico, sin instalación de aplicaciones, para visualizar pacientes anunciados y efectuar el llamado al siguiente turno con un toque sin salir del box.</li>
+        <li><strong>Televisor de sala de espera (Módulo reproductor HDMI dedicado):</strong> conectado al televisor existente mediante un reproductor HDMI dedicado con software de modo kiosco y autoarranque (evitando cierres, desconexiones o pérdida de audio propios del navegador interno del televisor). Muestra el nombre del paciente y consultorio en tipografía de alto contraste acompañado de aviso sonoro.</li>
+      </ul>
+    </div>
+
+    <div class="scope-item" style="margin-bottom: 0;">
+      <h3>1.4. Soporte técnico local y mantenimiento continuo</h3>
+      <p>
+        Incluye puesta en marcha presencial en Paraná, capacitación inicial a secretaría y al profesional, monitoreo del servicio en la
+        nube los 365 días, actualizaciones de horarios, profesionales, coberturas o locuciones telefónicas y soporte técnico directo
+        durante todo el año.
+      </p>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>SOF-IA · sof-ia.site · Paraná, Entre Ríos</span>
+    <span>Página 1 de 2</span>
+  </div>
+</section>
+
+<!-- ====================================================================== -->
+<!-- PÁGINA 2: CUADRO PRESUPUESTARIO, CONDICIONES Y FIRMA                   -->
+<!-- ====================================================================== -->
+<section class="page">
+  <div>
+    <div class="cont-header">
+      <span><strong>PRESUPUESTO Ref. SOF-2612-SDB</strong> — Sindicato de Dragado y Balizamiento Seccional Paraná</span>
+      <span>Fecha: 28/12/2026</span>
+    </div>
+
+    <h2>2. Detalle presupuestario</h2>
+
+    <div class="sub-heading">2.1. Puesta en marcha y equipamiento (pago único al confirmar inicio — seleccionar Modalidad 1 o 2)</div>
+    <table class="budget">
+      <thead>
+        <tr>
+          <th>Modalidad</th>
+          <th>Descripción y alcance incluido</th>
+          <th class="num">Importe (ARS)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="concept">
+            Modalidad 1<br>
+            <span class="price-note">Compra directa por la institución + Puesta en marcha</span>
+          </td>
+          <td>
+            El Sindicato adquiere directamente el equipamiento conforme al listado de modelos homologados que entrega el prestador
+            (Tablet 10" 4 GB RAM, soporte fijo de mostrador y módulo reproductor HDMI; valor de referencia actual en mercado:
+            $ 300.000 a $ 350.000 aprox., con factura y garantía oficial a nombre del Sindicato).<br>
+            <strong>Incluye por parte del prestador:</strong> 2 licencias definitivas de software modo kiosco con autoarranque,
+            configuración y blindaje de tablet y módulo HDMI, configuración del desvío en línea fija y locuciones, alta y
+            parametrización de SOF-IA en WhatsApp Business Oficial (API de Meta), módulo de sincronización en la PC de recepción,
+            instalación presencial y capacitación en Paraná.
+          </td>
+          <td class="num">
+            $ 180.000
+            <span class="price-note">Pago único</span>
+          </td>
+        </tr>
+        <tr class="alt">
+          <td class="concept">
+            Modalidad 2<br>
+            <span class="price-note">Provisión completa de equipamiento + Puesta en marcha</span>
+          </td>
+          <td>
+            Incluye la totalidad de los servicios técnicos y licencias detallados en la Modalidad 1, más la
+            <strong>provisión directa del equipamiento completo por parte del prestador</strong>: Tablet 10" (4 GB RAM, 64 GB),
+            soporte firme de mostrador, módulo reproductor HDMI dedicado para televisor y accesorios de cableado/alimentación.
+            El equipamiento queda en propiedad definitiva de la institución desde su entrega.
+          </td>
+          <td class="num">
+            $ 480.000
+            <span class="price-note">Pago único</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="sub-heading">2.2. Abono mensual de servicio, infraestructura y soporte (desde el Mes 1)</div>
+    <table class="budget">
+      <thead>
+        <tr>
+          <th>Concepto</th>
+          <th>Servicios incluidos mensualmente</th>
+          <th class="num">Importe (ARS)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="concept">
+            Servicio Integral Mensual<br>
+            <span class="price-note">1 Consultorio · 4 módulos</span>
+          </td>
+          <td>
+            Operación continua 24/7 de los módulos de Línea Fija, SOF-IA en WhatsApp Oficial (API de Meta), Sincronización en la Nube,
+            Recepción por DNI y Llamador/TV; alojamiento en servidores en la nube; línea VoIP receptora del desvío telefónico
+            (hasta 1.000 llamadas mensuales); consultas entrantes ilimitadas en WhatsApp; transcripción y procesamiento automático;
+            ajustes operativos sin cargo adicional y soporte técnico dedicado en Paraná durante todo el año.
+          </td>
+          <td class="num">
+            $ 139.000
+            <span class="price-note">Mensual</span>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="obs-box">
+      <p><strong>Implementación progresiva (opcional):</strong> en caso de preferir una puesta en marcha por etapas sin compra inicial de equipamiento de sala de espera, es posible activar inicialmente los módulos de Atención Telefónica Fija y WhatsApp Oficial y anexar posteriormente la tablet de recepción y el módulo de televisor.</p>
+      <p><strong>Ampliación futura no obligatoria:</strong> de requerirse en una etapa posterior atención telefónica conversacional hablada en tiempo real con agenda automática por voz (pack de 500 minutos mensuales), dicho módulo podrá incorporarse en cualquier momento por un adicional de $ 110.000 mensuales.</p>
+    </div>
+
+    <h2>3. Condiciones comerciales y técnicas</h2>
+    <ul class="cond-list">
+      <li><strong>Plazo de implementación y visita técnica:</strong> 15 días corridos a partir de la confirmación del presupuesto y disponibilidad del equipamiento y la línea fija. Previo a la instalación se realizará una visita técnica sin cargo en el consultorio (aprox. 20 minutos) para verificar las características de la línea telefónica actual, ubicación del mostrador y conexión HDMI del televisor existente.</li>
+      <li><strong>Requisitos provistos por la institución:</strong> televisor con entrada HDMI en sala de espera (Smart o convencional), conexión a internet Wi-Fi estable en recepción/sala de espera y línea telefónica fija vigente con servicio de transferencia condicional habilitado por la operadora telefónica.</li>
+      <li><strong>Propiedad y garantía del equipamiento:</strong> en ambas modalidades el equipamiento es propiedad exclusiva del Sindicato desde el primer día, sin contratos de comodato. En Modalidad 1, la factura comercial y la garantía del fabricante quedan emitidas directamente a nombre de la institución.</li>
+      <li><strong>Forma de pago:</strong> el concepto de puesta en marcha (Modalidad 1 o Modalidad 2) se abona mediante transferencia bancaria al confirmar el inicio de los trabajos. El abono mensual se abona por mes adelantado del 1 al 10 de cada mes contra emisión del comprobante fiscal correspondiente.</li>
+      <li><strong>Vigencia y actualización:</strong> el servicio no exige contratos de permanencia anual; cualquiera de las partes podrá solicitar la baja mediante aviso previo de 30 días. El abono mensual se actualizará únicamente de forma semestral según la variación del IPC oficial publicado por el INDEC.</li>
+      <li><strong>Validez del presupuesto:</strong> los importes de puesta en marcha y equipamiento indicados en la presente oferta mantienen vigencia por 30 días corridos a partir de su fecha de emisión.</li>
+    </ul>
+
+    <h2>4. Demostración operativa y contacto</h2>
+    <p class="closing-note">
+      A fin de facilitar la evaluación de la Comisión Directiva, se encuentra habilitada una demostración funcional del canal de
+      atención por WhatsApp en <a href="https://sof-ia.site/demo-sofia">https://sof-ia.site/demo-sofia</a>. Asimismo, quedamos a
+      entera disposición para coordinar una reunión breve o visita técnica presencial en la sede de la Seccional Paraná para
+      ampliar cualquier detalle técnico o administrativo.
+    </p>
+
+    <div class="sig-row">
+      <div class="sig-box">
+        <div class="sig-name">Felipe Javier Coloma</div>
+        <div>Titular · SOF-IA — Soluciones de Atención Inteligente</div>
+        <div>CUIT 20-28647775-6 · Nogoyá 572, Paraná (ER)</div>
+        <div>sof-ia.site · +54 9 343 453-6447 · colomajavier@gmail.com</div>
+      </div>
+      <div class="accept-box">
+        <div><strong>Conformidad / Aprobación (opcional)</strong></div>
+        <div>Modalidad elegida: [ &nbsp; ] Mod. 1 &nbsp;&nbsp; [ &nbsp; ] Mod. 2</div>
+        <div>Firma y aclaración: _______________________</div>
+        <div>Fecha: ____ / ____ / 202__</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <span>SOF-IA · sof-ia.site · Paraná, Entre Ríos</span>
+    <span>Página 2 de 2</span>
+  </div>
+</section>
+
+</body>
+</html>
